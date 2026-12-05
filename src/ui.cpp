@@ -1,0 +1,420 @@
+#include "ui.h"
+
+#include <M5Unified.h>
+#include <WiFi.h>
+#include <math.h>
+
+#include "clock.h"
+#include "pomodoro.h"
+#include "storage.h"
+
+namespace ui {
+
+// Physical screen: 135 x 240. Hourglass is portrait, heatmap is landscape.
+static M5Canvas portrait(&M5.Display);
+static M5Canvas landscape(&M5.Display);
+static int currentRotation = -1;
+static int heatPage = 0;  // 0 = most recent weeks
+static uint32_t toastUntil = 0;
+static int toastDelta = 0;
+
+static uint16_t rgb(uint8_t r, uint8_t g, uint8_t b) { return M5.Display.color565(r, g, b); }
+
+void toast(int delta) {
+  toastDelta = delta;
+  toastUntil = millis() + 1200;
+}
+bool toastActive() { return millis() < toastUntil; }
+
+// ---------------------------------------------------------------- 3x5 font
+// Each glyph: 5 rows of 3 bits (bit 2 = left column).
+struct Glyph {
+  char c;
+  uint8_t rows[5];
+};
+static const Glyph FONT[] = {
+    {'0', {7, 5, 5, 5, 7}}, {'1', {2, 6, 2, 2, 7}}, {'2', {7, 1, 7, 4, 7}}, {'3', {7, 1, 7, 1, 7}},
+    {'4', {5, 5, 7, 1, 1}}, {'5', {7, 4, 7, 1, 7}}, {'6', {7, 4, 7, 5, 7}}, {'7', {7, 1, 1, 2, 2}},
+    {'8', {7, 5, 7, 5, 7}}, {'9', {7, 5, 7, 1, 7}}, {':', {0, 2, 0, 2, 0}}, {'+', {0, 2, 7, 2, 0}},
+    {'-', {0, 0, 7, 0, 0}}, {'%', {5, 1, 2, 4, 5}}, {'A', {2, 5, 7, 5, 5}}, {'C', {7, 4, 4, 4, 7}},
+    {'D', {6, 5, 5, 5, 6}}, {'E', {7, 4, 6, 4, 7}}, {'F', {7, 4, 6, 4, 4}}, {'G', {7, 4, 5, 5, 7}},
+    {'H', {5, 5, 7, 5, 5}}, {'L', {4, 4, 4, 4, 7}}, {'N', {6, 5, 5, 5, 5}}, {'O', {7, 5, 5, 5, 7}},
+    {'P', {6, 5, 6, 4, 4}}, {'R', {6, 5, 6, 5, 5}}, {'S', {7, 4, 7, 1, 7}}, {'T', {7, 2, 2, 2, 2}},
+    {'U', {5, 5, 5, 5, 7}}, {'Y', {5, 5, 2, 2, 2}}, {'!', {2, 2, 2, 0, 2}},
+};
+
+static const Glyph* glyph(char c) {
+  for (auto& g : FONT)
+    if (g.c == c) return &g;
+  return nullptr;
+}
+
+static int glyphW(char c) { return (c == ':' || c == '!') ? 1 : 3; }
+
+static int textW(const char* s, int scale) {
+  int w = 0;
+  for (const char* p = s; *p; p++) w += (glyphW(*p) + 1) * scale;
+  return w ? w - scale : 0;
+}
+
+static void pixText(M5Canvas& c, int x, int y, const char* s, uint16_t col, int scale = 1) {
+  for (const char* p = s; *p; p++) {
+    const Glyph* g = glyph(*p);
+    int gw = glyphW(*p);
+    if (g) {
+      int shift = gw == 1 ? 1 : 0;  // narrow glyphs use the middle column
+      for (int r = 0; r < 5; r++)
+        for (int k = 0; k < gw; k++)
+          if (g->rows[r] & (4 >> (k + shift))) c.fillRect(x + k * scale, y + r * scale, scale, scale, col);
+    }
+    x += (gw + 1) * scale;
+  }
+}
+
+// ---------------------------------------------------------------- pixel-art hourglass
+// Drawn on a 45x80 canvas and scaled 3x without smoothing (135x240).
+namespace hg {
+constexpr int PX = 3;
+constexpr int W = 135 / PX, H = 240 / PX;  // 45 x 80
+constexpr int CX = 22;
+constexpr int TOP = 11;   // first inner row
+constexpr int NECK = 35;  // neck row
+constexpr int BOT = 59;   // last inner row
+constexpr int MAXW = 12;  // max half-width
+constexpr float FILL = 0.8f;
+
+static M5Canvas lo(&M5.Display);
+int hw[H];
+float topArea;
+
+void build() {
+  for (int y = 0; y < H; y++) hw[y] = 0;
+  for (int y = TOP; y <= BOT; y++) {
+    float t = y < NECK ? (float)(NECK - y) / (NECK - TOP) : (float)(y - NECK) / (BOT - NECK);
+    float s = powf(sinf(t * (float)M_PI / 2), 0.8f);
+    hw[y] = (int)(MAXW * s + 0.5f);  // 0 = 1-pixel neck
+  }
+  topArea = 0;
+  for (int y = TOP; y < NECK; y++) topArea += 2 * hw[y] + 1;
+  lo.setColorDepth(16);
+  lo.createSprite(W, H);
+}
+
+// Copy the small canvas to the big one, repeating each pixel PX x PX
+static void upscale(M5Canvas& dst) {
+  auto* src = (uint16_t*)lo.getBuffer();
+  auto* out = (uint16_t*)dst.getBuffer();
+  const int DW = W * PX;
+  for (int y = 0; y < H; y++) {
+    uint16_t* row = out + (y * PX) * DW;
+    for (int x = 0; x < W; x++) {
+      uint16_t v = src[y * W + x];
+      for (int k = 0; k < PX; k++) row[x * PX + k] = v;
+    }
+    for (int k = 1; k < PX; k++) memcpy(row + k * DW, row, DW * sizeof(uint16_t));
+  }
+}
+
+void draw(M5Canvas& big) {
+  using namespace pomo;
+  M5Canvas& c = lo;
+  const bool work = st.phase == WORK;
+  // Limited retro palette
+  const uint16_t sand = work ? rgb(255, 163, 0) : rgb(41, 173, 255);
+  const uint16_t sandHi = work ? rgb(255, 236, 39) : rgb(160, 230, 255);
+  const uint16_t sandLo = work ? rgb(171, 82, 54) : rgb(29, 43, 83);
+  const uint16_t glass = rgb(194, 195, 199);
+  const uint16_t glassIn = rgb(17, 20, 38);
+  const uint16_t shine = rgb(255, 241, 232);
+  const uint16_t wood = rgb(171, 82, 54);
+  const uint16_t woodHi = rgb(214, 120, 70);
+  const uint16_t woodLo = rgb(95, 47, 38);
+  const uint16_t dim = rgb(95, 87, 79);
+  const uint16_t green = rgb(0, 228, 54);
+
+  uint16_t bg = TFT_BLACK;
+  if (st.alert && (millis() / 400) % 2) bg = rgb(29, 43, 83);
+  c.fillScreen(bg);
+
+  // Header: phase + cycle dots
+  const char* label = st.phase == WORK ? "FOCO" : st.phase == SHORT_BREAK ? "DESCANSO" : "LARGO";
+  pixText(c, 1, 1, label, sand);
+  int every = max<int>(1, store::settings.longEvery);
+  int done = st.phase == LONG_BREAK ? every : st.cycle % every;
+  for (int i = 0; i < every && i < 6; i++) {
+    int x = W - 2 - (every - 1 - i) * 2;
+    c.drawPixel(x, 3, i < done ? sand : dim);
+  }
+
+  // Wooden caps and posts
+  for (int k = 0; k < 2; k++) {
+    int y = k == 0 ? TOP - 3 : BOT + 2;
+    c.fillRect(CX - MAXW - 5, y, MAXW * 2 + 11, 2, wood);
+    c.drawFastHLine(CX - MAXW - 5, y, MAXW * 2 + 11, woodHi);
+    c.drawPixel(CX - MAXW - 5, y + 1, woodLo);
+    c.drawPixel(CX + MAXW + 5, y + 1, woodLo);
+  }
+  c.fillRect(CX - MAXW - 4, TOP - 1, 2, BOT - TOP + 3, wood);
+  c.fillRect(CX + MAXW + 3, TOP - 1, 2, BOT - TOP + 3, wood);
+  c.drawFastVLine(CX - MAXW - 3, TOP - 1, BOT - TOP + 3, woodLo);
+  c.drawFastVLine(CX + MAXW + 4, TOP - 1, BOT - TOP + 3, woodLo);
+
+  // Glass interior
+  for (int y = TOP; y <= BOT; y++) c.drawFastHLine(CX - hw[y], y, hw[y] * 2 + 1, glassIn);
+
+  float r = remainingFraction();
+  float total = topArea * FILL;
+
+  // Top sand (drains from the top toward the neck)
+  float target = total * r;
+  float acc = 0;
+  int levelTop = NECK;
+  for (int y = NECK - 1; y >= TOP && acc < target; y--) {
+    acc += 2 * hw[y] + 1;
+    levelTop = y;
+  }
+  if (target > 0.5f) {
+    for (int y = levelTop; y < NECK; y++) {
+      int w = hw[y];
+      c.drawFastHLine(CX - w, y, w * 2 + 1, sand);
+      // two-tone dither for sand texture
+      for (int x = CX - w; x <= CX + w; x++)
+        if (((x + y) & 3) == 0) c.drawPixel(x, y, sandLo);
+    }
+    // surface: light edge and a dip in the center
+    c.drawFastHLine(CX - hw[levelTop], levelTop, hw[levelTop] * 2 + 1, sandHi);
+    if (r < 0.98f && levelTop < NECK - 2) {
+      c.drawPixel(CX, levelTop, glassIn);
+      c.drawPixel(CX, levelTop + 1, sandHi);
+    }
+  }
+
+  // Bottom sand: base + stepped mound
+  float targetB = total * (1.0f - r);
+  acc = 0;
+  int levelBot = BOT + 1;
+  for (int y = BOT; y > NECK && acc < targetB * 0.7f; y--) {
+    acc += 2 * hw[y] + 1;
+    levelBot = y;
+  }
+  int peak = levelBot;
+  if (targetB > 0.5f) {
+    for (int y = levelBot; y <= BOT; y++) {
+      int w = hw[y];
+      c.drawFastHLine(CX - w, y, w * 2 + 1, sand);
+      for (int x = CX - w; x <= CX + w; x++)
+        if (((x + y) & 3) == 0) c.drawPixel(x, y, sandLo);
+    }
+    // mound: each row up is 2 px narrower per side
+    float rest = targetB - acc;
+    int w = (levelBot <= BOT ? hw[levelBot] : hw[BOT]) - 1;
+    int y = levelBot - 1;
+    while (rest > 0 && w >= 0 && y > NECK + 1) {
+      c.drawFastHLine(CX - w, y, w * 2 + 1, sand);
+      c.drawPixel(CX - w, y, sandHi);
+      rest -= w * 2 + 1;
+      peak = y;
+      w -= 2;
+      y--;
+    }
+  }
+
+  // Sand stream: falling grains
+  if (st.running && r > 0.001f && r < 0.999f) {
+    int phase = (millis() / 90) % 3;
+    for (int y = NECK; y < peak; y++)
+      if ((y + 3 - phase) % 3 != 0) c.drawPixel(CX, y, sandHi);
+  }
+
+  // Glass outline (stepped) and shine
+  for (int y = TOP; y <= BOT; y++) {
+    int a = hw[y], b = y < BOT ? hw[y + 1] : a;
+    int lo_ = min(a, b), hi_ = max(a, b);
+    c.drawFastHLine(CX - hi_ - 1, y, hi_ - lo_ + 1, glass);
+    c.drawFastHLine(CX + lo_ + 1, y, hi_ - lo_ + 1, glass);
+  }
+  c.drawFastHLine(CX - hw[TOP] - 1, TOP - 1, hw[TOP] * 2 + 3, glass);
+  c.drawFastHLine(CX - hw[BOT] - 1, BOT + 1, hw[BOT] * 2 + 3, glass);
+  for (int y = TOP + 2; y < TOP + 8; y++) c.drawPixel(CX - hw[y] + 2, y, shine);
+  for (int y = BOT - 7; y < BOT - 3; y++) c.drawPixel(CX - hw[y] + 2, y, shine);
+
+  // Remaining time in the pixel font at 2x
+  uint32_t s = (st.remainingMs + 999) / 1000;
+  char buf[8];
+  snprintf(buf, sizeof(buf), "%02lu:%02lu", (unsigned long)(s / 60), (unsigned long)(s % 60));
+  bool blink = !st.running && !st.alert && st.remainingMs != st.durationMs && (millis() / 500) % 2;
+  pixText(c, (W - textW(buf, 2)) / 2, BOT + 5, buf, blink ? dim : shine, 2);
+
+  // Footer: today's tasks
+  char foot[16];
+  snprintf(foot, sizeof(foot), "HOY %u", store::countForDay(clockx::today()));
+  pixText(c, (W - textW(foot, 1)) / 2, H - 5, foot, green);
+
+  // Toast when adding / undoing a task
+  if (toastActive()) {
+    const char* t = toastDelta > 0 ? "+1" : "-1";
+    int tw = textW(t, 2);
+    int bx = CX - tw / 2 - 3, by = NECK - 7;
+    c.fillRect(bx, by, tw + 6, 14, TFT_BLACK);
+    c.drawRect(bx, by, tw + 6, 14, toastDelta > 0 ? green : dim);
+    pixText(c, bx + 3, by + 2, t, toastDelta > 0 ? green : shine, 2);
+  } else if (st.alert) {
+    c.fillRect(CX - 6, NECK - 5, 13, 11, TFT_BLACK);
+    c.drawRect(CX - 6, NECK - 5, 13, 11, sand);
+    pixText(c, CX - 1, NECK - 2, "A", sand);
+  }
+
+  upscale(big);
+}
+}  // namespace hg
+
+// ---------------------------------------------------------------- heatmap
+static const uint16_t* heatColors() {
+  static uint16_t cols[5];
+  static bool init = false;
+  if (!init) {
+    // GitHub dark-mode palette
+    cols[0] = rgb(22, 27, 34);
+    cols[1] = rgb(14, 68, 41);
+    cols[2] = rgb(0, 109, 50);
+    cols[3] = rgb(38, 166, 65);
+    cols[4] = rgb(57, 211, 83);
+    init = true;
+  }
+  return cols;
+}
+
+static int levelFor(int n) {
+  if (n <= 0) return 0;
+  if (n <= 2) return 1;
+  if (n <= 4) return 2;
+  if (n <= 7) return 3;
+  return 4;
+}
+
+static void drawHeatmap(M5Canvas& c) {
+  constexpr int W = 240, H = 135;
+  constexpr int CELL = 8, STEP = 10, LEFT = 18, GRID_Y = 30;
+  constexpr int WEEKS = (W - LEFT - 2) / STEP;  // 22 weeks
+  const uint16_t* cols = heatColors();
+  static const char* MONTHS[] = {"Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"};
+
+  c.fillScreen(TFT_BLACK);
+  int32_t today = clockx::today();
+
+  c.setFont(&fonts::Font2);
+  c.setTextDatum(top_left);
+  c.setTextColor(TFT_WHITE);
+  c.drawString("Tareas completadas", 4, 1);
+  c.setFont(&fonts::Font0);
+  c.setTextDatum(top_right);
+  c.setTextColor(TFT_DARKGREY);
+  if (heatPage > 0) c.drawString(String("-") + String(heatPage * WEEKS) + " sem", W - 4, 5);
+  else if (!clockx::valid()) c.drawString("sin hora", W - 4, 5);
+  else if (WiFi.isConnected()) c.drawString(WiFi.localIP().toString(), W - 4, 5);
+
+  if (today <= 0) {
+    c.setTextDatum(middle_center);
+    c.setFont(&fonts::Font2);
+    c.setTextColor(TFT_LIGHTGREY);
+    c.drawString("Necesito la fecha:", W / 2, 60);
+    c.drawString("conecta WiFi para NTP", W / 2, 78);
+    return;
+  }
+
+  int wdToday = clockx::weekday(today);
+  int32_t lastSat = today + (6 - wdToday) - (int32_t)heatPage * WEEKS * 7;
+
+  c.setTextDatum(middle_left);
+  c.setTextColor(TFT_DARKGREY);
+  const char* dayLbl[7] = {"", "L", "", "M", "", "V", ""};
+  for (int r = 0; r < 7; r++)
+    if (dayLbl[r][0]) c.drawString(dayLbl[r], 4, GRID_Y + r * STEP + CELL / 2);
+
+  int prevMonth = -1;
+  c.setTextDatum(top_left);
+  for (int col = 0; col < WEEKS; col++) {
+    int32_t weekSun = lastSat - 6 - (WEEKS - 1 - col) * 7;
+    int y0, m0, d0;
+    clockx::civil(weekSun, y0, m0, d0);
+    if (m0 != prevMonth && d0 <= 7 && col < WEEKS - 1) {
+      c.setTextColor(TFT_DARKGREY);
+      c.drawString(MONTHS[m0 - 1], LEFT + col * STEP, GRID_Y - 10);
+    }
+    prevMonth = m0;
+    for (int r = 0; r < 7; r++) {
+      int32_t d = weekSun + r;
+      if (d > today) continue;
+      int x = LEFT + col * STEP, y = GRID_Y + r * STEP;
+      c.fillRoundRect(x, y, CELL, CELL, 2, cols[levelFor(store::countForDay(d))]);
+      if (d == today) c.drawRoundRect(x - 1, y - 1, CELL + 2, CELL + 2, 2, TFT_WHITE);
+    }
+  }
+
+  // Legend
+  int ly = GRID_Y + 7 * STEP + 3;
+  c.setTextDatum(top_right);
+  c.setTextColor(TFT_DARKGREY);
+  int lx = W - 4 - 5 * STEP - 22;
+  c.drawString("Menos", lx - 3, ly);
+  for (int i = 0; i < 5; i++) c.fillRoundRect(lx + i * STEP, ly, CELL, CELL, 2, cols[i]);
+  c.setTextDatum(top_left);
+  c.drawString("Mas", lx + 5 * STEP + 2, ly);
+
+  // Stats
+  int sy = H - 22;
+  c.drawFastHLine(0, sy - 4, W, rgb(48, 54, 61));
+  String vals[3] = {String(store::countForDay(today)), String(store::streak(today)) + "d", String(store::total())};
+  const char* lbls[3] = {"Hoy", "Racha", "Total"};
+  for (int i = 0; i < 3; i++) {
+    int cx = W / 6 + i * W / 3;
+    c.setTextDatum(top_center);
+    c.setFont(&fonts::Font2);
+    c.setTextColor(cols[4]);
+    c.drawString(vals[i], cx, sy - 1);
+    c.setFont(&fonts::Font0);
+    c.setTextColor(TFT_DARKGREY);
+    c.drawString(lbls[i], cx, sy + 14);
+  }
+
+  if (toastActive()) {
+    const char* t = toastDelta > 0 ? "+1" : "-1";
+    c.fillRoundRect(W / 2 - 30, 45, 60, 34, 4, TFT_BLACK);
+    c.drawRoundRect(W / 2 - 30, 45, 60, 34, 4, toastDelta > 0 ? cols[4] : TFT_DARKGREY);
+    c.setFont(&fonts::Font4);
+    c.setTextDatum(middle_center);
+    c.setTextColor(toastDelta > 0 ? cols[4] : TFT_LIGHTGREY);
+    c.drawString(t, W / 2, 62);
+  }
+}
+
+// ---------------------------------------------------------------- general
+void begin() {
+  hg::build();
+  portrait.setColorDepth(16);
+  landscape.setColorDepth(16);
+  portrait.setPsram(true);
+  landscape.setPsram(true);
+  portrait.createSprite(135, 240);
+  landscape.createSprite(240, 135);
+}
+
+void heatmapOlder() { heatPage = (heatPage + 1) % 3; }
+void resetHeatmapPage() { heatPage = 0; }
+
+void draw(Screen s) {
+  int rot = s == TIMER ? 0 : 1;
+  if (rot != currentRotation) {
+    M5.Display.setRotation(rot);
+    currentRotation = rot;
+  }
+  if (s == TIMER) {
+    hg::draw(portrait);
+    portrait.pushSprite(0, 0);
+  } else {
+    drawHeatmap(landscape);
+    landscape.pushSprite(0, 0);
+  }
+}
+
+}  // namespace ui
