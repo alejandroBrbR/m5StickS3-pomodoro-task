@@ -26,6 +26,45 @@ void toast(int delta) {
 }
 bool toastActive() { return millis() < toastUntil; }
 
+// ---------------------------------------------------------------- battery
+// Reading the PMIC goes over I2C, so the value is cached for a few seconds.
+struct Battery {
+  int level;      // 0..100
+  bool charging;
+};
+
+static Battery battery() {
+  static Battery b = {-1, false};
+  static uint32_t last = 0;
+  if (b.level < 0 || millis() - last > 5000) {
+    last = millis();
+    b.level = constrain(M5.Power.getBatteryLevel(), 0, 100);
+    b.charging = M5.Power.isCharging();
+  }
+  return b;
+}
+
+static uint16_t batteryColor(const Battery& b) {
+  if (b.charging) return rgb(41, 173, 255);
+  if (b.level <= 20) return rgb(255, 0, 77);
+  if (b.level <= 50) return rgb(255, 163, 0);
+  return rgb(0, 228, 54);
+}
+
+// Draws a battery icon whose top-left is (x, y). `u` is the size of one
+// "pixel" of the icon: 1 on the low-res hourglass canvas, 2 on the heatmap.
+// Icon is 8u wide (body 7u + nub 1u) and 5u tall.
+static void drawBattery(M5Canvas& c, int x, int y, int u, uint16_t outline) {
+  Battery b = battery();
+  uint16_t col = batteryColor(b);
+  c.drawRect(x, y, 7 * u, 5 * u, outline);
+  c.fillRect(x + 7 * u, y + u, u, 3 * u, outline);
+  // 5 segments inside, one per 20%; while charging they fill up in a loop
+  int segs = (b.level + 19) / 20;
+  if (b.charging) segs = (int)((millis() / 500) % 6);
+  for (int i = 0; i < segs && i < 5; i++) c.fillRect(x + u + i * u, y + u, u, 3 * u, col);
+}
+
 // ---------------------------------------------------------------- 3x5 font
 // Each glyph: 5 rows of 3 bits (bit 2 = left column).
 struct Glyph {
@@ -136,15 +175,10 @@ void draw(M5Canvas& big) {
   if (st.alert && (millis() / 400) % 2) bg = rgb(29, 43, 83);
   c.fillScreen(bg);
 
-  // Header: phase + cycle dots
+  // Header: phase on the left, battery on the right
   const char* label = st.phase == WORK ? "FOCO" : st.phase == SHORT_BREAK ? "DESCANSO" : "LARGO";
   pixText(c, 1, 1, label, sand);
-  int every = max<int>(1, store::settings.longEvery);
-  int done = st.phase == LONG_BREAK ? every : st.cycle % every;
-  for (int i = 0; i < every && i < 6; i++) {
-    int x = W - 2 - (every - 1 - i) * 2;
-    c.drawPixel(x, 3, i < done ? sand : dim);
-  }
+  drawBattery(c, W - 9, 1, 1, glass);
 
   // Wooden caps and posts
   for (int k = 0; k < 2; k++) {
@@ -158,6 +192,14 @@ void draw(M5Canvas& big) {
   c.fillRect(CX + MAXW + 3, TOP - 1, 2, BOT - TOP + 3, wood);
   c.drawFastVLine(CX - MAXW - 3, TOP - 1, BOT - TOP + 3, woodLo);
   c.drawFastVLine(CX + MAXW + 4, TOP - 1, BOT - TOP + 3, woodLo);
+
+  // Cycle dots (focus sessions until the long break) on the top cap
+  int every = max<int>(1, store::settings.longEvery);
+  int done = st.phase == LONG_BREAK ? every : st.cycle % every;
+  for (int i = 0; i < every && i < 6; i++) {
+    int x = CX - (every - 1) + i * 2;  // centered on the top cap
+    c.drawPixel(x, TOP - 3, i < done ? sand : woodLo);
+  }
 
   // Glass interior
   for (int y = TOP; y <= BOT; y++) c.drawFastHLine(CX - hw[y], y, hw[y] * 2 + 1, glassIn);
@@ -309,9 +351,10 @@ static void drawHeatmap(M5Canvas& c) {
   c.setFont(&fonts::Font0);
   c.setTextDatum(top_right);
   c.setTextColor(TFT_DARKGREY);
-  if (heatPage > 0) c.drawString(String("-") + String(heatPage * WEEKS) + " sem", W - 4, 5);
-  else if (!clockx::valid()) c.drawString("sin hora", W - 4, 5);
-  else if (WiFi.isConnected()) c.drawString(WiFi.localIP().toString(), W - 4, 5);
+  if (heatPage > 0) c.drawString(String("-") + String(heatPage * WEEKS) + " sem", W - 24, 5);
+  else if (!clockx::valid()) c.drawString("sin hora", W - 24, 5);
+  else if (WiFi.isConnected()) c.drawString(WiFi.localIP().toString(), W - 24, 5);
+  drawBattery(c, W - 20, 4, 2, TFT_DARKGREY);
 
   if (today <= 0) {
     c.setTextDatum(middle_center);

@@ -5,7 +5,8 @@
 #include "Arduino.h"
 
 struct SimPower {
-  int getBatteryLevel() const { return 87; }
+  int getBatteryLevel() const { return 72; }
+  bool isCharging() const { return false; }
 };
 struct SimM5 {
   M5GFX Display;

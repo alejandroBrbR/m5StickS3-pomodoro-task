@@ -3,6 +3,7 @@
 Firmware for the M5StickS3 featuring:
 - **Pomodoro timer** drawn as a **pixel-art hourglass**: rendered at 45x80 and scaled up 3x. Orange = focus, blue = break.
 - **GitHub-style heatmap** of **tasks completed per day** (24 weeks on the device, 53 on the web), plus today, streak and total.
+- **Battery indicator** in the top-right corner: 5 segments, green / orange / red by level, filling up in a loop while charging.
 - **Web UI** at `http://pomodoro.local` to control the timer, add or undo tasks, view the heatmap and change the durations.
 
 ## Screenshots
