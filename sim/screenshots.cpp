@@ -9,7 +9,9 @@
 
 #include "clock.h"
 #include "pomodoro.h"
+#include "menu.h"
 #include "storage.h"
+#include "theme.h"
 #include "ui.h"
 
 uint32_t g_simMillis = 0;
@@ -132,5 +134,21 @@ int main(int argc, char** argv) {
 
   g_simMillis = 300000;
   writePpm(ui::render(ui::HEATMAP), out + "/heatmap.ppm");
+
+  // Settings screen, with the focus length selected
+  menu::next();
+  menu::next();
+  writePpm(ui::render(ui::SETTINGS), out + "/settings.ppm");
+
+  // Same hourglass and heatmap in the other themes
+  for (auto id : {theme::LIGHT, theme::ECO}) {
+    theme::set(id);
+    std::string tag = id == theme::LIGHT ? "light" : "eco";
+    g_simMillis = 400000;  // past every toast
+    setTimer(pomo::WORK, 25, 15 * 60 + 24, true, 2);
+    writePpm(ui::render(ui::TIMER), out + "/theme-" + tag + ".ppm");
+    writePpm(ui::render(ui::HEATMAP), out + "/heatmap-" + tag + ".ppm");
+  }
+  theme::set(theme::DARK);
   return 0;
 }

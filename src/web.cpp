@@ -26,13 +26,13 @@ static const char PAGE[] PROGMEM = R"HTML(<!doctype html>
 main{max-width:860px;margin:0 auto;padding:16px}h1{font-size:20px;margin:4px 0 16px}h2{font-size:15px;margin:0 0 10px;color:var(--mut);font-weight:600}
 section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;margin-bottom:14px}
 .row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.big{font:600 34px ui-monospace,monospace}
-button,input{font:inherit;color:var(--tx);background:#21262d;border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+button,input,select{font:inherit;color:var(--tx);background:#21262d;border:1px solid var(--line);border-radius:6px;padding:6px 10px}
 button{cursor:pointer}button:hover{border-color:var(--mut)}button.pri{background:#238636;border-color:#2ea043}
 .hm{overflow-x:auto}.grid{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,11px);gap:3px}
 .grid i{width:11px;height:11px;border-radius:2px;background:#161b22;outline:1px solid #ffffff0d}
 .l1{background:#0e4429!important}.l2{background:#006d32!important}.l3{background:#26a641!important}.l4{background:#39d353!important}
 .stats{display:flex;gap:24px;margin-top:10px;color:var(--mut)}.stats b{color:var(--g);font-size:18px;display:block}
-.set{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}.set label{color:var(--mut);font-size:13px}.set input{width:100%}
+.set{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}.set label{color:var(--mut);font-size:13px}.set input,.set select{width:100%}
 </style></head><body><main>
 <h1>&#8987; Pomodoro &middot; M5StickS3</h1>
 <section><div class="row"><div><div id="ph" style="color:var(--acc);font-weight:600"></div><div class="big" id="tm">--:--</div></div>
@@ -40,17 +40,18 @@ button{cursor:pointer}button:hover{border-color:var(--mut)}button.pri{background
 <section><h2>Tareas completadas</h2><div class="row" style="margin-bottom:12px"><button onclick="post('/api/done',{a:'undo'})">Deshacer &uacute;ltima</button></div>
 <div class="hm"><div class="grid" id="hm"></div></div>
 <div class="stats"><div><b id="sToday">0</b>hoy</div><div><b id="sStreak">0</b>racha (d&iacute;as)</div><div><b id="sTotal">0</b>total</div></div></section>
-<section><h2>Ajustes (minutos)</h2><form class="set" onsubmit="saveSet(event)">
+<section><h2>Ajustes</h2><form class="set" onsubmit="saveSet(event)">
 <div><label>Foco</label><input type="number" id="w" min="1" max="120"></div>
 <div><label>Descanso corto</label><input type="number" id="s" min="1" max="60"></div>
 <div><label>Descanso largo</label><input type="number" id="l" min="1" max="60"></div>
 <div><label>Largo cada N</label><input type="number" id="e" min="1" max="12"></div>
+<div><label>Tema</label><select id="t"><option value="0">Oscuro</option><option value="1">Claro</option><option value="2">Ahorro</option></select></div>
 <div style="align-self:end"><button>Guardar</button></div></form></section>
 </main><script>
 const $=id=>document.getElementById(id);let S=null;
 const post=(u,d)=>fetch(u,{method:'POST',body:new URLSearchParams(d||{})}).then(load);
 const act=a=>post('/api/timer',{a});
-function saveSet(e){e.preventDefault();post('/api/settings',{w:$('w').value,s:$('s').value,l:$('l').value,e:$('e').value})}
+function saveSet(e){e.preventDefault();post('/api/settings',{w:$('w').value,s:$('s').value,l:$('l').value,e:$('e').value,t:$('t').value})}
 function lv(n){return n<=0?0:n<=2?1:n<=4?2:n<=7?3:4}
 function render(){
  const t=S.timer,sec=Math.ceil(t.rem/1000);
@@ -62,7 +63,7 @@ function render(){
    h+=d>S.today?'<i style="visibility:hidden"></i>':`<i class="l${lv(c)}" title="${dt}: ${c}"></i>`}
   $('hm').innerHTML=h}
  $('sToday').textContent=S.stats.today;$('sStreak').textContent=S.stats.streak;$('sTotal').textContent=S.stats.total;
- if(!document.activeElement||!document.activeElement.closest('.set')){$('w').value=S.cfg.w;$('s').value=S.cfg.s;$('l').value=S.cfg.l;$('e').value=S.cfg.e}
+ if(!document.activeElement||!document.activeElement.closest('.set')){$('w').value=S.cfg.w;$('s').value=S.cfg.s;$('l').value=S.cfg.l;$('e').value=S.cfg.e;$('t').value=S.cfg.t}
 }
 function load(){return fetch('/api/state').then(r=>r.json()).then(j=>{S=j;render()})}
 load();setInterval(load,2000);
@@ -84,7 +85,7 @@ static void sendState() {
        ",\"total\":" + String(store::total()) + "}";
   const auto& s = store::settings;
   j += ",\"cfg\":{\"w\":" + String(s.workMin) + ",\"s\":" + String(s.shortMin) + ",\"l\":" + String(s.longMin) +
-       ",\"e\":" + String(s.longEvery) + "}";
+       ",\"e\":" + String(s.longEvery) + ",\"t\":" + String(s.theme) + "}";
   j += ",\"timer\":{\"phase\":\"" + String(pomo::phaseName()) + "\",\"running\":" + (pomo::st.running ? "true" : "false") +
        ",\"alert\":" + (pomo::st.alert ? "true" : "false") + ",\"rem\":" + String(pomo::st.remainingMs) + "}}";
   server.send(200, "application/json", j);
@@ -123,6 +124,7 @@ void begin() {
     s.shortMin = constrain(server.arg("s").toInt(), 1, 60);
     s.longMin = constrain(server.arg("l").toInt(), 1, 60);
     s.longEvery = constrain(server.arg("e").toInt(), 1, 12);
+    if (server.hasArg("t")) s.theme = constrain(server.arg("t").toInt(), 0, 2);
     store::saveSettings();
     ok();
   });

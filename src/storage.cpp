@@ -19,6 +19,8 @@ static void defaultSettings() {
   settings.longMin = DEFAULT_LONG_MIN;
   settings.longEvery = DEFAULT_LONG_EVERY;
   settings.lastKnownDay = 0;
+  settings.theme = 0;
+  settings.wifiOn = 1;
 }
 
 static void saveHistory() { prefs.putBytes("hist", history, sizeof(history)); }
@@ -38,7 +40,11 @@ void begin() {
     prefs.putUInt("schema", SCHEMA);
     saveSettings();
   }
-  if (prefs.getBytesLength("cfg") == sizeof(settings)) prefs.getBytes("cfg", &settings, sizeof(settings));
+  // Settings only grow by appending fields: load whatever prefix was saved
+  // and keep the defaults for the rest.
+  size_t n = prefs.getBytesLength("cfg");
+  if (n > 0 && n <= sizeof(settings)) prefs.getBytes("cfg", &settings, n);
+  if (settings.theme > 2) settings.theme = 0;
   if (prefs.getBytesLength("hist") == sizeof(history)) prefs.getBytes("hist", history, sizeof(history));
 }
 
