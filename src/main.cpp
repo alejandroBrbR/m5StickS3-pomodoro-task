@@ -27,6 +27,20 @@ static constexpr uint8_t BRIGHT = 110;
 static constexpr uint8_t DIM = 12;
 static constexpr uint32_t DIM_AFTER_MS = 45000;
 
+// M5GFX drives the StickS3 backlight with PWM at 256 Hz, which is audible:
+// at any brightness below 100% the backlight circuit hums. Moving the PWM
+// above the hearing range (25 kHz) makes it silent.
+static void quietBacklight() {
+  if (M5.getBoard() != m5::board_t::board_M5StickS3) return;
+  auto* panel = M5.Display.getPanel();
+  auto* light = panel ? static_cast<lgfx::Light_PWM*>(panel->getLight()) : nullptr;
+  if (!light) return;
+  auto cfg = light->config();
+  cfg.freq = 25000;
+  light->config(cfg);
+  light->init(BRIGHT);
+}
+
 static void wake() {
   lastInput = millis();
   if (dimmed) {
@@ -91,6 +105,7 @@ void setup() {
   auto cfg = M5.config();
   cfg.serial_baudrate = 115200;
   M5.begin(cfg);
+  quietBacklight();
   M5.Display.setBrightness(BRIGHT);
   sound::begin();
   M5.BtnA.setHoldThresh(700);

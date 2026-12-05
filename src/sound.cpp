@@ -27,6 +27,7 @@ static void play(std::initializer_list<Note> notes) {
   if (!M5.Speaker.isRunning()) {
     M5.Speaker.begin();
     M5.Speaker.setVolume(140);
+    Serial.println("[sound] speaker on");
     nextAt = millis() + WARMUP_MS;
   } else {
     M5.Speaker.stop();
@@ -47,6 +48,7 @@ void loop() {
   } else if (!M5.Speaker.isPlaying()) {
     M5.Speaker.end();
     active = false;
+    Serial.println("[sound] speaker off");
   }
 }
 
