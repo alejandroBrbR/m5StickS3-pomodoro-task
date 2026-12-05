@@ -294,8 +294,8 @@ static int levelFor(int n) {
 
 static void drawHeatmap(M5Canvas& c) {
   constexpr int W = 240, H = 135;
-  constexpr int CELL = 8, STEP = 10, LEFT = 18, GRID_Y = 30;
-  constexpr int WEEKS = (W - LEFT - 2) / STEP;  // 22 weeks
+  constexpr int CELL = 7, STEP = 9, LEFT = 18, GRID_Y = 30;
+  constexpr int WEEKS = (W - LEFT - 2) / STEP;  // 24 weeks
   const uint16_t* cols = heatColors();
   static const char* MONTHS[] = {"Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"};
 
@@ -352,7 +352,7 @@ static void drawHeatmap(M5Canvas& c) {
   }
 
   // Legend
-  int ly = GRID_Y + 7 * STEP + 3;
+  int ly = GRID_Y + 7 * STEP + 2;
   c.setTextDatum(top_right);
   c.setTextColor(TFT_DARKGREY);
   int lx = W - 4 - 5 * STEP - 22;
@@ -402,19 +402,22 @@ void begin() {
 void heatmapOlder() { heatPage = (heatPage + 1) % 3; }
 void resetHeatmapPage() { heatPage = 0; }
 
+M5Canvas& render(Screen s) {
+  if (s == TIMER) {
+    hg::draw(portrait);
+    return portrait;
+  }
+  drawHeatmap(landscape);
+  return landscape;
+}
+
 void draw(Screen s) {
   int rot = s == TIMER ? 0 : 1;
   if (rot != currentRotation) {
     M5.Display.setRotation(rot);
     currentRotation = rot;
   }
-  if (s == TIMER) {
-    hg::draw(portrait);
-    portrait.pushSprite(0, 0);
-  } else {
-    drawHeatmap(landscape);
-    landscape.pushSprite(0, 0);
-  }
+  render(s).pushSprite(0, 0);
 }
 
 }  // namespace ui

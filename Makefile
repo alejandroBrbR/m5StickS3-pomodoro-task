@@ -11,7 +11,7 @@ PORT_FLAG := $(if $(PORT),--upload-port $(PORT),)
 MON_FLAG  := $(if $(PORT),--port $(PORT),)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup secrets build upload monitor flash clean erase size devices
+.PHONY: help setup secrets build upload monitor flash clean erase size devices screenshots web-preview
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -48,3 +48,21 @@ clean: ## Remove build output
 erase: ## Erase the whole flash (deletes saved history and settings!)
 	@read -p "This erases all saved data on the device. Continue? [y/N] " a; [ "$$a" = "y" ] || exit 1
 	$(PIO) run -e $(ENV) -t erase $(PORT_FLAG)
+
+SHOTS_TMP := .pio/screenshots
+CHROME    ?= $(firstword $(wildcard $(HOME)/Library/Caches/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell) $(shell command -v chromium google-chrome 2>/dev/null))
+
+screenshots: ## Render device screens (and the web UI) to docs/screenshots
+	$(PIO) run -e screenshots
+	@mkdir -p $(SHOTS_TMP)
+	.pio/build/screenshots/program $(SHOTS_TMP)
+	uv run -q --with pillow python -I sim/to_png.py $(SHOTS_TMP) docs/screenshots
+	@if [ -n "$(CHROME)" ]; then \
+		python3 -I sim/web_preview.py 8765 >/dev/null 2>&1 & pid=$$!; sleep 1; \
+		"$(CHROME)" --headless --hide-scrollbars --force-device-scale-factor=2 --window-size=900,580 \
+			--virtual-time-budget=3000 --screenshot=docs/screenshots/web.png http://127.0.0.1:8765/ 2>/dev/null; \
+		kill $$pid; \
+	else echo "No headless Chromium found: skipping web.png (set CHROME=/path/to/chrome)"; fi
+
+web-preview: ## Serve the web UI locally with sample data (http://127.0.0.1:8765)
+	python3 -I sim/web_preview.py 8765

@@ -7,6 +7,7 @@
 #include "clock.h"
 #include "config.h"
 #include "pomodoro.h"
+#include "sound.h"
 #include "storage.h"
 #include "ui.h"
 
@@ -35,8 +36,8 @@ button{cursor:pointer}button:hover{border-color:var(--mut)}button.pri{background
 </style></head><body><main>
 <h1>&#8987; Pomodoro &middot; M5StickS3</h1>
 <section><div class="row"><div><div id="ph" style="color:var(--acc);font-weight:600"></div><div class="big" id="tm">--:--</div></div>
-<button onclick="act('toggle')" id="tg">Iniciar</button><button onclick="act('reset')">Reiniciar</button><button onclick="act('skip')">Saltar fase</button></div></section>
-<section><h2>Tareas completadas</h2><div class="row" style="margin-bottom:12px"><button class="pri" onclick="post('/api/done',{a:'add'})">+1 tarea</button><button onclick="post('/api/done',{a:'undo'})">Deshacer</button></div>
+<button onclick="act('toggle')" id="tg">Iniciar</button><button onclick="act('reset')">Reiniciar</button><button onclick="act('skip')">Saltar fase</button><button class="pri" onclick="post('/api/done',{a:'add'})">&#10003; Tarea completada</button></div></section>
+<section><h2>Tareas completadas</h2><div class="row" style="margin-bottom:12px"><button onclick="post('/api/done',{a:'undo'})">Deshacer &uacute;ltima</button></div>
 <div class="hm"><div class="grid" id="hm"></div></div>
 <div class="stats"><div><b id="sToday">0</b>hoy</div><div><b id="sStreak">0</b>racha (d&iacute;as)</div><div><b id="sTotal">0</b>total</div></div></section>
 <section><h2>Ajustes (minutos)</h2><form class="set" onsubmit="saveSet(event)">
@@ -105,10 +106,14 @@ void begin() {
   server.on("/api/done", HTTP_POST, [] {
     int32_t today = clockx::today();
     if (server.arg("a") == "undo") {
-      if (store::undoDone(today)) ui::toast(-1);
+      if (store::undoDone(today)) {
+        ui::toast(-1);
+        sound::taskUndo();
+      }
     } else {
       store::addDone(today);
       ui::toast(1);
+      sound::taskDone();
     }
     ok();
   });

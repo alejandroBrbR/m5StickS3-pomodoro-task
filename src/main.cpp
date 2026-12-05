@@ -12,6 +12,7 @@
 #include "clock.h"
 #include "config.h"
 #include "pomodoro.h"
+#include "sound.h"
 #include "storage.h"
 #include "ui.h"
 #include "web.h"
@@ -40,19 +41,25 @@ static void handleButtons() {
     if (!M5.BtnA.isPressed() && !M5.BtnB.isPressed()) swallow = false;
     return;
   }
+  // Side button click: complete a task from any screen. It works even when
+  // the screen is dimmed, so it can be logged mid-pomodoro without a wake-up press.
+  if (M5.BtnB.wasClicked()) {
+    wake();
+    store::addDone(clockx::today());
+    ui::toast(1);
+    sound::taskDone();
+    return;
+  }
+
+  // Any other press on a dimmed screen only wakes it up
   bool any = M5.BtnA.wasPressed() || M5.BtnB.wasPressed();
   if (any && dimmed) {
     wake();
-    swallow = true;
+    swallow = !M5.BtnB.isPressed();  // keep B free so a click still counts
     return;
   }
   if (any) wake();
 
-  // Side button: same behavior on every screen
-  if (M5.BtnB.wasClicked()) {
-    store::addDone(clockx::today());
-    ui::toast(1);
-  }
   if (M5.BtnB.wasHold()) {
     screen = (ui::Screen)((screen + 1) % ui::SCREEN_COUNT);
     ui::resetHeatmapPage();
@@ -63,7 +70,10 @@ static void handleButtons() {
     if (M5.BtnA.wasHold()) pomo::reset();
   } else {
     if (M5.BtnA.wasClicked()) ui::heatmapOlder();
-    if (M5.BtnA.wasHold() && store::undoDone(clockx::today())) ui::toast(-1);
+    if (M5.BtnA.wasHold() && store::undoDone(clockx::today())) {
+      ui::toast(-1);
+      sound::taskUndo();
+    }
   }
 }
 
@@ -82,7 +92,7 @@ void setup() {
   cfg.serial_baudrate = 115200;
   M5.begin(cfg);
   M5.Display.setBrightness(BRIGHT);
-  M5.Speaker.setVolume(140);
+  sound::begin();
   M5.BtnA.setHoldThresh(700);
   M5.BtnB.setHoldThresh(700);
 
@@ -108,6 +118,7 @@ void loop() {
   web::loop();
   pomo::loop();
   clockx::loop();
+  sound::loop();
 
   if (pomo::st.alert) wake();  // keep the screen on while the alert is active
   if (!dimmed && millis() - lastInput > DIM_AFTER_MS) {

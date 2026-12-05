@@ -2,8 +2,24 @@
 
 Firmware for the M5StickS3 featuring:
 - **Pomodoro timer** drawn as a **pixel-art hourglass**: rendered at 45x80 and scaled up 3x. Orange = focus, blue = break.
-- **GitHub-style heatmap** of **tasks completed per day** (22 weeks on the device, 53 on the web), plus today, streak and total.
+- **GitHub-style heatmap** of **tasks completed per day** (24 weeks on the device, 53 on the web), plus today, streak and total.
 - **Web UI** at `http://pomodoro.local` to control the timer, add or undo tasks, view the heatmap and change the durations.
+
+## Screenshots
+
+| Focus | Break | Task completed | Phase ended | 
+|:---:|:---:|:---:|:---:|
+| ![Focus](docs/screenshots/focus.png) | ![Break](docs/screenshots/break.png) | ![Task completed](docs/screenshots/task-done.png) | ![Phase ended](docs/screenshots/phase-end.png) |
+
+**Heatmap** (hold the side button to switch screens):
+
+![Heatmap](docs/screenshots/heatmap.png)
+
+**Web UI** at `http://pomodoro.local`:
+
+![Web UI](docs/screenshots/web.png)
+
+These images are rendered from the real UI code with sample data (`make screenshots`), not photographed.
 
 ## Building
 
@@ -41,6 +57,8 @@ Once connected to WiFi, the serial monitor prints the device's IP. Open `http://
 | `make devices` | List connected serial ports |
 | `make clean` | Delete build output |
 | `make erase` | Wipe the whole flash, including saved history (asks first) |
+| `make screenshots` | Re-render the images in `docs/screenshots` |
+| `make web-preview` | Serve the web UI locally with sample data |
 
 If several devices are connected or the port isn't detected, pass it explicitly:
 ```bash
@@ -62,11 +80,13 @@ pio device monitor       # serial monitor
 ## Buttons
 | | Click | Hold |
 |---|---|---|
-| **B (side)**, any screen | +1 task completed today | switch screen |
+| **B (side)**, any screen | +1 task completed today (with a chirp) | switch screen |
 | **A** on the hourglass | start / pause | reset phase |
 | **A** on the heatmap | older weeks | undo (-1 today) |
 
-The only sound is an alert when each phase ends. The screen dims after 45 s of inactivity, and the first press only wakes it up.
+Sounds: a chirp when you complete a task and an alert when each phase ends; nothing else. The speaker amp is powered only while a sound plays, so it doesn't hiss while the timer runs.
+
+The screen dims after 45 s of inactivity. A press of **A** on a dimmed screen only wakes it up, but a click on **B** always logs the task, so you can complete one mid-pomodoro without looking.
 
 ## Project layout
 - `src/pomodoro.*`: state machine (focus / short break / long break).
@@ -74,3 +94,5 @@ The only sound is an alert when each phase ends. The screen dims after 45 s of i
 - `src/storage.*`: settings and per-day history in NVS (kept across power-off).
 - `src/clock.*`: NTP time and the RX8130 RTC.
 - `src/web.*`: HTTP server and JSON API.
+- `src/sound.*`: non-blocking beeps; powers the speaker amp only while playing.
+- `sim/`: desktop renderer (shims + `screenshots` PlatformIO env) and a mock web server, used for the screenshots.

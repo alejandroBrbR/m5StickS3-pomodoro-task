@@ -2,6 +2,7 @@
 
 #include <M5Unified.h>
 
+#include "sound.h"
 #include "storage.h"
 
 namespace pomo {
@@ -23,15 +24,9 @@ static void setPhase(Phase p) {
   st.running = false;
 }
 
-static void beep(int n) {
-  for (int i = 0; i < n; i++) {
-    M5.Speaker.tone(st.phase == WORK ? 2200 : 1400, 120);
-    delay(180);
-  }
-}
-
 static void finishPhase() {
-  if (st.phase == WORK) {
+  const bool wasWork = st.phase == WORK;
+  if (wasWork) {
     st.cycle++;
     Phase next = (st.cycle % max<uint8_t>(1, store::settings.longEvery) == 0) ? LONG_BREAK : SHORT_BREAK;
     setPhase(next);
@@ -41,7 +36,7 @@ static void finishPhase() {
   }
   st.alert = true;
   alertSince = millis();
-  beep(3);
+  sound::phaseEnd(wasWork);
 }
 
 void begin() { setPhase(WORK); }
@@ -61,7 +56,7 @@ void loop() {
   // Remind every 30 s while the alert is unacknowledged (up to ~5 min)
   if (st.alert && now - alertSince > 30000 && now - alertSince < 300000) {
     alertSince = now;
-    beep(1);
+    sound::reminder();
   }
   // If durations change from the web and the phase hasn't started, apply them
   if (!st.running && st.remainingMs == st.durationMs && st.durationMs != phaseMs(st.phase)) {
