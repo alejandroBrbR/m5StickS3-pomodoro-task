@@ -16,6 +16,7 @@ int32_t update();
 
 Pose pose();
 bool shaking();
+float intensity();      // 0 = gentle shake .. 1 = hard shake
 Flow flow();            // what the current gesture is doing to the timer
 int32_t sessionMs();    // net change since the last resetSession()
 void resetSession();
