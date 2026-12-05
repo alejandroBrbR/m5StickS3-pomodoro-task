@@ -27,6 +27,7 @@ static void play(std::initializer_list<Note> notes) {
   if (!M5.Speaker.isRunning()) {
     M5.Speaker.begin();
     M5.Speaker.setVolume(140);
+    Serial.println("[sound] speaker on");
     nextAt = millis() + WARMUP_MS;
   } else {
     M5.Speaker.stop();
@@ -47,6 +48,7 @@ void loop() {
   } else if (!M5.Speaker.isPlaying()) {
     M5.Speaker.end();
     active = false;
+    Serial.println("[sound] speaker off");
   }
 }
 
@@ -60,5 +62,11 @@ void reminder() { play({{1800, 100, 0}}); }
 void taskDone() { play({{1568, 70, 15}, {2093, 130, 0}}); }
 
 void taskUndo() { play({{700, 80, 0}}); }
+
+void tick() { play({{2600, 15, 0}}); }
+
+void timeAdded() { play({{1319, 60, 10}, {1568, 60, 10}, {2093, 110, 0}}); }
+
+void timeRemoved() { play({{2093, 60, 10}, {1568, 60, 10}, {1319, 110, 0}}); }
 
 }  // namespace sound

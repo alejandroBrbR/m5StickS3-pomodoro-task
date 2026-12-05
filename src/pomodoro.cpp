@@ -2,6 +2,7 @@
 
 #include <M5Unified.h>
 
+#include "config.h"
 #include "sound.h"
 #include "storage.h"
 
@@ -10,6 +11,7 @@ namespace pomo {
 State st;
 static uint32_t lastTick = 0;
 static uint32_t alertSince = 0;
+static bool held = false;
 
 static uint32_t phaseMs(Phase p) {
   const auto& s = store::settings;
@@ -22,6 +24,7 @@ static void setPhase(Phase p) {
   st.durationMs = phaseMs(p);
   st.remainingMs = st.durationMs;
   st.running = false;
+  st.extended = false;
 }
 
 static void finishPhase() {
@@ -45,7 +48,7 @@ void loop() {
   uint32_t now = millis();
   uint32_t dt = now - lastTick;
   lastTick = now;
-  if (st.running) {
+  if (st.running && !held) {
     if (dt >= st.remainingMs) {
       st.remainingMs = 0;
       finishPhase();
@@ -59,7 +62,7 @@ void loop() {
     sound::reminder();
   }
   // If durations change from the web and the phase hasn't started, apply them
-  if (!st.running && st.remainingMs == st.durationMs && st.durationMs != phaseMs(st.phase)) {
+  if (!st.running && !st.extended && st.remainingMs == st.durationMs && st.durationMs != phaseMs(st.phase)) {
     st.durationMs = st.remainingMs = phaseMs(st.phase);
   }
 }
@@ -88,6 +91,23 @@ void skip() {
     setPhase(WORK);
   }
 }
+
+void addTime(uint32_t ms) {
+  const uint32_t cap = (uint32_t)FLIP_MAX_MIN * 60000UL;
+  st.remainingMs = min(cap, st.remainingMs + ms);
+  // The sand refills: the glass never holds more than the phase length
+  st.durationMs = max(st.durationMs, st.remainingMs);
+  st.extended = true;
+}
+
+void removeTime(uint32_t ms) {
+  // While paused keep at least 1 s, so the phase ends when it's resumed
+  uint32_t floor = st.running ? 0 : 1000;
+  st.remainingMs = st.remainingMs > ms + floor ? st.remainingMs - ms : min(st.remainingMs, floor);
+  st.extended = true;
+}
+
+void hold(bool on) { held = on; }
 
 float remainingFraction() {
   if (st.durationMs == 0) return 0;

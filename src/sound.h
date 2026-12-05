@@ -12,5 +12,8 @@ void phaseEnd(bool wasWork);  // three beeps
 void reminder();              // one short beep
 void taskDone();              // rising two-note chirp
 void taskUndo();              // low short beep
+void tick();                  // tiny click (each minute added by flipping)
+void timeAdded();             // three rising notes when the flip gesture ends
+void timeRemoved();           // three falling notes after shaking time away
 
 }  // namespace sound

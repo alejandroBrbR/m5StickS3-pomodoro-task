@@ -8,9 +8,9 @@ Firmware for the M5StickS3 featuring:
 
 ## Screenshots
 
-| Focus | Break | Task completed | Phase ended | 
-|:---:|:---:|:---:|:---:|
-| ![Focus](docs/screenshots/focus.png) | ![Break](docs/screenshots/break.png) | ![Task completed](docs/screenshots/task-done.png) | ![Phase ended](docs/screenshots/phase-end.png) |
+| Focus | Break | Task completed | Time added (flip) | Phase ended |
+|:---:|:---:|:---:|:---:|:---:|
+| ![Focus](docs/screenshots/focus.png) | ![Break](docs/screenshots/break.png) | ![Task completed](docs/screenshots/task-done.png) | ![Time added](docs/screenshots/time-added.png) | ![Phase ended](docs/screenshots/phase-end.png) |
 
 **Heatmap** (hold the side button to switch screens):
 
@@ -85,6 +85,24 @@ pio device monitor       # serial monitor
 | **A** on the hourglass | start / pause | reset phase |
 | **A** on the heatmap | older weeks | undo (-1 today) |
 
+## Flip gestures
+
+Like a real hourglass, turning the device over changes the time left in the current phase:
+
+| Gesture | Effect | Animation |
+|---|---|---|
+| Hold it **fully upside down** (within ~25°) | +1 s per second held; the countdown pauses meanwhile | sand rises back into the top bulb |
+| **Shake** it while upside down or **face down** | +5 s per second of shaking | sand rises |
+| **Shake** it while **upright** | -5 s per second shaking gently, up to -20 s per second shaking hard | thick, fast stream |
+
+| Rising (upside down) | Shaking upright |
+|:---:|:---:|
+| ![Rising](docs/screenshots/flip-rising.png) | ![Shaking](docs/screenshots/shake-faster.png) |
+
+While upside down the screen rotates so you can read it. A short click marks every 10 s changed. When the device is back to normal and still, it plays three notes (rising when time was added, falling when removed) and shows the net change, e.g. `+1:30` or `-0:25`. Holding it face down without shaking does nothing, and the timer is capped at 99 min. Shake strength is measured from how big each jolt is (about 0.7 g counts as gentle, 3 g or more as hard). Rates, the hard-shake multiplier and the cap are in `include/config.h` (`FLIP_*`).
+
+The device learns which way is up from your button presses, so the gestures start working after the first press: hold it upright to learn "upside down" (and shaking upright), and lay it face up to learn "face down".
+
 Sounds: a chirp when you complete a task and an alert when each phase ends; nothing else. The speaker amp is powered only while a sound plays, so it doesn't hiss while the timer runs.
 
 The screen dims after 45 s of inactivity. A press of **A** on a dimmed screen only wakes it up, but a click on **B** always logs the task, so you can complete one mid-pomodoro without looking.
@@ -95,5 +113,6 @@ The screen dims after 45 s of inactivity. A press of **A** on a dimmed screen on
 - `src/storage.*`: settings and per-day history in NVS (kept across power-off).
 - `src/clock.*`: NTP time and the RX8130 RTC.
 - `src/web.*`: HTTP server and JSON API.
+- `src/flip.*`: IMU flip/shake detection for adding time.
 - `src/sound.*`: non-blocking beeps; powers the speaker amp only while playing.
 - `sim/`: desktop renderer (shims + `screenshots` PlatformIO env) and a mock web server, used for the screenshots.
