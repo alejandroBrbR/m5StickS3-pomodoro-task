@@ -20,10 +20,13 @@ static uint32_t switchAt = 0;  // pending switch from setup to the new network
 
 void begin() {
   Preferences p;
-  p.begin("wifi", true);
-  p.getString("ssid", ssid, sizeof(ssid));
-  p.getString("pass", pass, sizeof(pass));
-  p.end();
+  if (p.begin("wifi", false)) {  // read-write so a missing namespace is created, not logged as an error
+    if (p.isKey("ssid")) {
+      p.getString("ssid", ssid, sizeof(ssid));
+      p.getString("pass", pass, sizeof(pass));
+    }
+    p.end();
+  }
   if (!ssid[0]) {
     snprintf(ssid, sizeof(ssid), "%s", WIFI_SSID);
     snprintf(pass, sizeof(pass), "%s", WIFI_PASS);
