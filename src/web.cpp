@@ -1,6 +1,7 @@
 #include "web.h"
 
 #include <ESPmDNS.h>
+#include <stdarg.h>
 #include <WebServer.h>
 #include <WiFi.h>
 
@@ -69,26 +70,49 @@ function load(){return fetch('/api/state').then(r=>r.json()).then(j=>{S=j;render
 load();setInterval(load,2000);
 </script></body></html>)HTML";
 
+// Streams the JSON in small chunks through a fixed buffer instead of
+// building it in one String (up to 400 history entries, ~5 KB).
+static char chunk[512];
+static size_t chunkLen = 0;
+
+static void flush() {
+  if (chunkLen) server.sendContent(chunk, chunkLen);
+  chunkLen = 0;
+}
+
+static void out(const char* fmt, ...) {
+  char tmp[160];
+  va_list ap;
+  va_start(ap, fmt);
+  int n = vsnprintf(tmp, sizeof(tmp), fmt, ap);
+  va_end(ap);
+  if (n <= 0) return;
+  n = min(n, (int)sizeof(tmp) - 1);
+  if (chunkLen + n > sizeof(chunk)) flush();
+  memcpy(chunk + chunkLen, tmp, n);
+  chunkLen += n;
+}
+
 static void sendState() {
   int32_t today = clockx::today();
-  String j;
-  j.reserve(4096);
-  j += "{\"today\":" + String(clockx::valid() ? today : 0);
-  j += ",\"hist\":[";
+  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.send(200, "application/json", "");
+  chunkLen = 0;
+  out("{\"today\":%ld,\"hist\":[", (long)(clockx::valid() ? today : 0));
   bool first = true;
   store::forEachDay([&](int32_t d, uint16_t c) {
-    if (!first) j += ',';
+    out("%s[%ld,%u]", first ? "" : ",", (long)d, c);
     first = false;
-    j += "[" + String(d) + "," + String(c) + "]";
   });
-  j += "],\"stats\":{\"today\":" + String(store::countForDay(today)) + ",\"streak\":" + String(store::streak(today)) +
-       ",\"total\":" + String(store::total()) + "}";
+  out("],\"stats\":{\"today\":%u,\"streak\":%d,\"total\":%lu}", store::countForDay(today), store::streak(today),
+      (unsigned long)store::total());
   const auto& s = store::settings;
-  j += ",\"cfg\":{\"w\":" + String(s.workMin) + ",\"s\":" + String(s.shortMin) + ",\"l\":" + String(s.longMin) +
-       ",\"e\":" + String(s.longEvery) + ",\"t\":" + String(s.theme) + "}";
-  j += ",\"timer\":{\"phase\":\"" + String(pomo::phaseName()) + "\",\"running\":" + (pomo::st.running ? "true" : "false") +
-       ",\"alert\":" + (pomo::st.alert ? "true" : "false") + ",\"rem\":" + String(pomo::st.remainingMs) + "}}";
-  server.send(200, "application/json", j);
+  out(",\"cfg\":{\"w\":%u,\"s\":%u,\"l\":%u,\"e\":%u,\"t\":%u}", s.workMin, s.shortMin, s.longMin, s.longEvery,
+      s.theme);
+  out(",\"timer\":{\"phase\":\"%s\",\"running\":%s,\"alert\":%s,\"rem\":%lu}}", pomo::phaseName(),
+      pomo::st.running ? "true" : "false", pomo::st.alert ? "true" : "false", (unsigned long)pomo::st.remainingMs);
+  flush();
+  server.sendContent("");  // end of chunked response
 }
 
 static void ok() {

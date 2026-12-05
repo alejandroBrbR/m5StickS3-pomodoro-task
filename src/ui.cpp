@@ -12,9 +12,26 @@
 
 namespace ui {
 
-// Physical screen: 135 x 240. Hourglass is portrait, heatmap is landscape.
-static M5Canvas portrait(&M5.Display);
-static M5Canvas landscape(&M5.Display);
+// Physical screen: 135 x 240. Hourglass is portrait, heatmap and settings
+// are landscape. Only one is on screen at a time, so they share a single
+// 64.8 KB frame buffer that is reshaped when the orientation changes.
+static M5Canvas frame(&M5.Display);
+
+static M5Canvas& frameFor(int w, int h) {
+  if (frame.width() != w || frame.height() != h) {
+    frame.deleteSprite();
+    frame.createSprite(w, h);
+  }
+  return frame;
+}
+
+// "192.168.1.42" without allocating a String every frame
+static const char* ipText() {
+  static char buf[16];
+  IPAddress ip = WiFi.localIP();
+  snprintf(buf, sizeof(buf), "%u.%u.%u.%u", ip[0], ip[1], ip[2], ip[3]);
+  return buf;
+}
 static int currentRotation = -1;
 static int heatPage = 0;  // 0 = most recent weeks
 static uint32_t toastUntil = 0;
@@ -367,9 +384,12 @@ static void drawHeatmap(M5Canvas& c) {
   c.setFont(&fonts::Font0);
   c.setTextDatum(top_right);
   c.setTextColor(P.muted);
-  if (heatPage > 0) c.drawString(String("-") + String(heatPage * WEEKS) + " sem", W - 24, 5);
-  else if (!clockx::valid()) c.drawString("sin hora", W - 24, 5);
-  else if (WiFi.isConnected()) c.drawString(WiFi.localIP().toString(), W - 24, 5);
+  if (heatPage > 0) {
+    char page[12];
+    snprintf(page, sizeof(page), "-%d sem", heatPage * WEEKS);
+    c.drawString(page, W - 24, 5);
+  } else if (!clockx::valid()) c.drawString("sin hora", W - 24, 5);
+  else if (WiFi.isConnected()) c.drawString(ipText(), W - 24, 5);
   drawBattery(c, W - 20, 4, 2, P.muted);
 
   if (today <= 0) {
@@ -423,7 +443,10 @@ static void drawHeatmap(M5Canvas& c) {
   // Stats
   int sy = H - 22;
   c.drawFastHLine(0, sy - 4, W, P.line);
-  String vals[3] = {String(store::countForDay(today)), String(store::streak(today)) + "d", String(store::total())};
+  char vals[3][12];
+  snprintf(vals[0], sizeof(vals[0]), "%u", store::countForDay(today));
+  snprintf(vals[1], sizeof(vals[1]), "%dd", store::streak(today));
+  snprintf(vals[2], sizeof(vals[2]), "%lu", (unsigned long)store::total());
   const char* lbls[3] = {"Hoy", "Racha", "Total"};
   for (int i = 0; i < 3; i++) {
     int cx = W / 6 + i * W / 3;
@@ -462,11 +485,12 @@ static void drawSettings(M5Canvas& c) {
   c.setFont(&fonts::Font0);
   c.setTextDatum(top_right);
   c.setTextColor(P.muted);
-  if (WiFi.isConnected()) c.drawString(WiFi.localIP().toString(), W - 24, 5);
+  if (WiFi.isConnected()) c.drawString(ipText(), W - 24, 5);
   drawBattery(c, W - 20, 4, 2, P.muted);
   c.drawFastHLine(0, 18, W, P.line);
 
   c.setFont(&fonts::Font2);
+  char buf[20];
   for (int i = 0; i < menu::COUNT; i++) {
     int y = TOPY + i * ROW;
     bool sel = i == menu::selected();
@@ -479,7 +503,7 @@ static void drawSettings(M5Canvas& c) {
     c.drawString(menu::label(i), 10, y + ROW / 2);
     c.setTextDatum(middle_right);
     c.setTextColor(sel ? P.accent : P.text);
-    c.drawString(menu::value(i), W - 8, y + ROW / 2);
+    c.drawString(menu::value(i, buf, sizeof(buf)), W - 8, y + ROW / 2);
   }
 
   c.setFont(&fonts::Font0);
@@ -491,12 +515,9 @@ static void drawSettings(M5Canvas& c) {
 // ---------------------------------------------------------------- general
 void begin() {
   hg::build();
-  portrait.setColorDepth(16);
-  landscape.setColorDepth(16);
-  portrait.setPsram(true);
-  landscape.setPsram(true);
-  portrait.createSprite(135, 240);
-  landscape.createSprite(240, 135);
+  frame.setColorDepth(16);
+  frame.setPsram(true);
+  frameFor(135, 240);
 }
 
 void heatmapOlder() { heatPage = (heatPage + 1) % 3; }
@@ -504,12 +525,14 @@ void resetHeatmapPage() { heatPage = 0; }
 
 M5Canvas& render(Screen s) {
   if (s == TIMER) {
-    hg::draw(portrait);
-    return portrait;
+    M5Canvas& c = frameFor(135, 240);
+    hg::draw(c);
+    return c;
   }
-  if (s == SETTINGS) drawSettings(landscape);
-  else drawHeatmap(landscape);
-  return landscape;
+  M5Canvas& c = frameFor(240, 135);
+  if (s == SETTINGS) drawSettings(c);
+  else drawHeatmap(c);
+  return c;
 }
 
 void draw(Screen s, bool upsideDown) {
