@@ -1,0 +1,18 @@
+#pragma once
+#include <Arduino.h>
+
+// Settings screen model: a list of items, one selected, each with a value
+// that cycles forward. Changes are saved right away; main.cpp applies the
+// ones that need hardware (theme brightness, WiFi).
+namespace menu {
+
+enum Item : uint8_t { THEME, WIFI, WORK, SHORT_BREAK, LONG_BREAK, LONG_EVERY, COUNT };
+
+int selected();
+void next();                 // select the next item (wraps)
+void change();               // advance the selected item's value
+bool repeatable();           // can the selected item auto-repeat while held?
+const char* label(int item);
+String value(int item);
+
+}  // namespace menu

@@ -15,6 +15,10 @@ struct Settings {
   uint8_t longMin;
   uint8_t longEvery;
   int32_t lastKnownDay;  // last day with valid time (fallback when there's no clock)
+  // Fields below were added later; older saves just lack them (see begin()).
+  uint8_t theme;   // theme::Id
+  uint8_t wifiOn;  // 1 = connect to WiFi
+  uint16_t _pad;
 };
 
 namespace store {

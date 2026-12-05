@@ -4,7 +4,7 @@
 
 namespace ui {
 
-enum Screen : uint8_t { TIMER, HEATMAP, SCREEN_COUNT };
+enum Screen : uint8_t { TIMER, HEATMAP, SETTINGS, SCREEN_COUNT };
 
 void begin();
 void draw(Screen s, bool upsideDown = false);  // upsideDown rotates the picture 180 deg

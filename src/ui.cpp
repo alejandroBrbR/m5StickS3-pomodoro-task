@@ -5,8 +5,10 @@
 #include <math.h>
 
 #include "clock.h"
+#include "menu.h"
 #include "pomodoro.h"
 #include "storage.h"
+#include "theme.h"
 
 namespace ui {
 
@@ -169,21 +171,18 @@ void draw(M5Canvas& big) {
   using namespace pomo;
   M5Canvas& c = lo;
   const bool work = st.phase == WORK;
-  // Limited retro palette
-  const uint16_t sand = work ? rgb(255, 163, 0) : rgb(41, 173, 255);
-  const uint16_t sandHi = work ? rgb(255, 236, 39) : rgb(160, 230, 255);
-  const uint16_t sandLo = work ? rgb(171, 82, 54) : rgb(29, 43, 83);
-  const uint16_t glass = rgb(194, 195, 199);
-  const uint16_t glassIn = rgb(17, 20, 38);
-  const uint16_t shine = rgb(255, 241, 232);
-  const uint16_t wood = rgb(171, 82, 54);
-  const uint16_t woodHi = rgb(214, 120, 70);
-  const uint16_t woodLo = rgb(95, 47, 38);
-  const uint16_t dim = rgb(95, 87, 79);
-  const uint16_t green = rgb(0, 228, 54);
+  const theme::Palette& P = theme::p();
+  const uint16_t sand = work ? P.sandWork : P.sandBreak;
+  const uint16_t sandHi = work ? P.sandWorkHi : P.sandBreakHi;
+  const uint16_t sandLo = work ? P.sandWorkLo : P.sandBreakLo;
+  const uint16_t glass = P.glass, glassIn = P.glassIn, shine = P.shine;
+  const uint16_t wood = P.wood, woodHi = P.woodHi, woodLo = P.woodLo;
+  const uint16_t dim = P.muted, green = P.accent, text = P.text;
+  // Sand animation clock: frozen when the theme turns animation off
+  const uint32_t anim = P.animate ? millis() : 0;
 
-  uint16_t bg = TFT_BLACK;
-  if (st.alert && (millis() / 400) % 2) bg = rgb(29, 43, 83);
+  uint16_t bg = P.bg;
+  if (st.alert && (millis() / 400) % 2) bg = P.alertBg;
   c.fillScreen(bg);
 
   // Header: phase on the left, battery on the right
@@ -275,15 +274,15 @@ void draw(M5Canvas& big) {
   // Sand stream
   if (flowMode == FLOW_UP && targetB > 0.5f) {
     // Adding time: grains rise from the pile, through the neck, into the top
-    int phase = (millis() / 70) % 3;
+    int phase = (anim / 70) % 3;
     for (int y = peak - 1; y >= levelTop; y--)
       if ((y + phase) % 3 != 0) c.drawPixel(CX, y, sandHi);
     // little spray above the top surface
-    int hop = (millis() / 70) % 4;
+    int hop = (anim / 70) % 4;
     if (levelTop - 1 - hop / 2 > TOP) c.drawPixel(CX + (hop == 1) - (hop == 3), levelTop - 1 - hop / 2, sandHi);
   } else if (flowMode == FLOW_FAST && r > 0.001f) {
     // Shaking upright: a thicker, faster stream
-    int phase = (millis() / 35) % 3;
+    int phase = (anim / 35) % 3;
     for (int y = NECK; y < peak; y++) {
       if ((y + 3 - phase) % 3 != 0) c.drawPixel(CX, y, sandHi);
       if ((y + 4 - phase) % 3 == 0 && y > NECK + 1) {
@@ -293,7 +292,7 @@ void draw(M5Canvas& big) {
     }
   } else if (st.running && r > 0.001f && r < 0.999f) {
     // Normal: falling grains
-    int phase = (millis() / 90) % 3;
+    int phase = (anim / 90) % 3;
     for (int y = NECK; y < peak; y++)
       if ((y + 3 - phase) % 3 != 0) c.drawPixel(CX, y, sandHi);
   }
@@ -315,7 +314,7 @@ void draw(M5Canvas& big) {
   char buf[8];
   snprintf(buf, sizeof(buf), "%02lu:%02lu", (unsigned long)(s / 60), (unsigned long)(s % 60));
   bool blink = !st.running && !st.alert && st.remainingMs != st.durationMs && (millis() / 500) % 2;
-  pixText(c, (W - textW(buf, 2)) / 2, BOT + 5, buf, blink ? dim : shine, 2);
+  pixText(c, (W - textW(buf, 2)) / 2, BOT + 5, buf, blink ? dim : text, 2);
 
   // Footer: today's tasks
   char foot[16];
@@ -328,11 +327,11 @@ void draw(M5Canvas& big) {
     int sc = textW(t, 2) + 6 <= W ? 2 : 1;  // long text drops to 1x to fit
     int tw = textW(t, sc), th = 5 * sc + 4;
     int bx = CX - tw / 2 - 3, by = NECK - th / 2;
-    c.fillRect(bx, by, tw + 6, th, TFT_BLACK);
+    c.fillRect(bx, by, tw + 6, th, P.bg);
     c.drawRect(bx, by, tw + 6, th, toastDelta > 0 ? green : dim);
-    pixText(c, bx + 3, by + 2, t, toastDelta > 0 ? green : shine, sc);
+    pixText(c, bx + 3, by + 2, t, toastDelta > 0 ? green : text, sc);
   } else if (st.alert) {
-    c.fillRect(CX - 6, NECK - 5, 13, 11, TFT_BLACK);
+    c.fillRect(CX - 6, NECK - 5, 13, 11, P.bg);
     c.drawRect(CX - 6, NECK - 5, 13, 11, sand);
     pixText(c, CX - 1, NECK - 2, "A", sand);
   }
@@ -342,21 +341,6 @@ void draw(M5Canvas& big) {
 }  // namespace hg
 
 // ---------------------------------------------------------------- heatmap
-static const uint16_t* heatColors() {
-  static uint16_t cols[5];
-  static bool init = false;
-  if (!init) {
-    // GitHub dark-mode palette
-    cols[0] = rgb(22, 27, 34);
-    cols[1] = rgb(14, 68, 41);
-    cols[2] = rgb(0, 109, 50);
-    cols[3] = rgb(38, 166, 65);
-    cols[4] = rgb(57, 211, 83);
-    init = true;
-  }
-  return cols;
-}
-
 static int levelFor(int n) {
   if (n <= 0) return 0;
   if (n <= 2) return 1;
@@ -369,28 +353,29 @@ static void drawHeatmap(M5Canvas& c) {
   constexpr int W = 240, H = 135;
   constexpr int CELL = 7, STEP = 9, LEFT = 18, GRID_Y = 30;
   constexpr int WEEKS = (W - LEFT - 2) / STEP;  // 24 weeks
-  const uint16_t* cols = heatColors();
+  const theme::Palette& P = theme::p();
+  const uint16_t* cols = P.heat;
   static const char* MONTHS[] = {"Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"};
 
-  c.fillScreen(TFT_BLACK);
+  c.fillScreen(P.bg);
   int32_t today = clockx::today();
 
   c.setFont(&fonts::Font2);
   c.setTextDatum(top_left);
-  c.setTextColor(TFT_WHITE);
+  c.setTextColor(P.text);
   c.drawString("Tareas completadas", 4, 1);
   c.setFont(&fonts::Font0);
   c.setTextDatum(top_right);
-  c.setTextColor(TFT_DARKGREY);
+  c.setTextColor(P.muted);
   if (heatPage > 0) c.drawString(String("-") + String(heatPage * WEEKS) + " sem", W - 24, 5);
   else if (!clockx::valid()) c.drawString("sin hora", W - 24, 5);
   else if (WiFi.isConnected()) c.drawString(WiFi.localIP().toString(), W - 24, 5);
-  drawBattery(c, W - 20, 4, 2, TFT_DARKGREY);
+  drawBattery(c, W - 20, 4, 2, P.muted);
 
   if (today <= 0) {
     c.setTextDatum(middle_center);
     c.setFont(&fonts::Font2);
-    c.setTextColor(TFT_LIGHTGREY);
+    c.setTextColor(P.text);
     c.drawString("Necesito la fecha:", W / 2, 60);
     c.drawString("conecta WiFi para NTP", W / 2, 78);
     return;
@@ -400,7 +385,7 @@ static void drawHeatmap(M5Canvas& c) {
   int32_t lastSat = today + (6 - wdToday) - (int32_t)heatPage * WEEKS * 7;
 
   c.setTextDatum(middle_left);
-  c.setTextColor(TFT_DARKGREY);
+  c.setTextColor(P.muted);
   const char* dayLbl[7] = {"", "L", "", "M", "", "V", ""};
   for (int r = 0; r < 7; r++)
     if (dayLbl[r][0]) c.drawString(dayLbl[r], 4, GRID_Y + r * STEP + CELL / 2);
@@ -412,7 +397,7 @@ static void drawHeatmap(M5Canvas& c) {
     int y0, m0, d0;
     clockx::civil(weekSun, y0, m0, d0);
     if (m0 != prevMonth && d0 <= 7 && col < WEEKS - 1) {
-      c.setTextColor(TFT_DARKGREY);
+      c.setTextColor(P.muted);
       c.drawString(MONTHS[m0 - 1], LEFT + col * STEP, GRID_Y - 10);
     }
     prevMonth = m0;
@@ -421,14 +406,14 @@ static void drawHeatmap(M5Canvas& c) {
       if (d > today) continue;
       int x = LEFT + col * STEP, y = GRID_Y + r * STEP;
       c.fillRoundRect(x, y, CELL, CELL, 2, cols[levelFor(store::countForDay(d))]);
-      if (d == today) c.drawRoundRect(x - 1, y - 1, CELL + 2, CELL + 2, 2, TFT_WHITE);
+      if (d == today) c.drawRoundRect(x - 1, y - 1, CELL + 2, CELL + 2, 2, P.text);
     }
   }
 
   // Legend
   int ly = GRID_Y + 7 * STEP + 2;
   c.setTextDatum(top_right);
-  c.setTextColor(TFT_DARKGREY);
+  c.setTextColor(P.muted);
   int lx = W - 4 - 5 * STEP - 22;
   c.drawString("Menos", lx - 3, ly);
   for (int i = 0; i < 5; i++) c.fillRoundRect(lx + i * STEP, ly, CELL, CELL, 2, cols[i]);
@@ -437,17 +422,17 @@ static void drawHeatmap(M5Canvas& c) {
 
   // Stats
   int sy = H - 22;
-  c.drawFastHLine(0, sy - 4, W, rgb(48, 54, 61));
+  c.drawFastHLine(0, sy - 4, W, P.line);
   String vals[3] = {String(store::countForDay(today)), String(store::streak(today)) + "d", String(store::total())};
   const char* lbls[3] = {"Hoy", "Racha", "Total"};
   for (int i = 0; i < 3; i++) {
     int cx = W / 6 + i * W / 3;
     c.setTextDatum(top_center);
     c.setFont(&fonts::Font2);
-    c.setTextColor(cols[4]);
+    c.setTextColor(P.accent);
     c.drawString(vals[i], cx, sy - 1);
     c.setFont(&fonts::Font0);
-    c.setTextColor(TFT_DARKGREY);
+    c.setTextColor(P.muted);
     c.drawString(lbls[i], cx, sy + 14);
   }
 
@@ -455,12 +440,52 @@ static void drawHeatmap(M5Canvas& c) {
     const char* t = toastMsg;
     c.setFont(&fonts::Font4);
     int bw = max(60, (int)c.textWidth(t) + 20);
-    c.fillRoundRect(W / 2 - bw / 2, 45, bw, 34, 4, TFT_BLACK);
-    c.drawRoundRect(W / 2 - bw / 2, 45, bw, 34, 4, toastDelta > 0 ? cols[4] : TFT_DARKGREY);
+    c.fillRoundRect(W / 2 - bw / 2, 45, bw, 34, 4, P.bg);
+    c.drawRoundRect(W / 2 - bw / 2, 45, bw, 34, 4, toastDelta > 0 ? P.accent : P.muted);
     c.setTextDatum(middle_center);
-    c.setTextColor(toastDelta > 0 ? cols[4] : TFT_LIGHTGREY);
+    c.setTextColor(toastDelta > 0 ? P.accent : P.text);
     c.drawString(t, W / 2, 62);
   }
+}
+
+// ---------------------------------------------------------------- settings
+static void drawSettings(M5Canvas& c) {
+  constexpr int W = 240, H = 135;
+  constexpr int ROW = 17, TOPY = 21;
+  const theme::Palette& P = theme::p();
+
+  c.fillScreen(P.bg);
+  c.setFont(&fonts::Font2);
+  c.setTextDatum(top_left);
+  c.setTextColor(P.text);
+  c.drawString("Settings", 4, 1);
+  c.setFont(&fonts::Font0);
+  c.setTextDatum(top_right);
+  c.setTextColor(P.muted);
+  if (WiFi.isConnected()) c.drawString(WiFi.localIP().toString(), W - 24, 5);
+  drawBattery(c, W - 20, 4, 2, P.muted);
+  c.drawFastHLine(0, 18, W, P.line);
+
+  c.setFont(&fonts::Font2);
+  for (int i = 0; i < menu::COUNT; i++) {
+    int y = TOPY + i * ROW;
+    bool sel = i == menu::selected();
+    if (sel) {
+      c.fillRoundRect(2, y, W - 4, ROW - 1, 3, P.line);
+      c.fillRect(2, y + 3, 3, ROW - 7, P.accent);
+    }
+    c.setTextDatum(middle_left);
+    c.setTextColor(sel ? P.text : P.muted);
+    c.drawString(menu::label(i), 10, y + ROW / 2);
+    c.setTextDatum(middle_right);
+    c.setTextColor(sel ? P.accent : P.text);
+    c.drawString(menu::value(i), W - 8, y + ROW / 2);
+  }
+
+  c.setFont(&fonts::Font0);
+  c.setTextDatum(bottom_left);
+  c.setTextColor(P.muted);
+  c.drawString("A: next item     Hold A: change value", 4, H - 1);
 }
 
 // ---------------------------------------------------------------- general
@@ -482,7 +507,8 @@ M5Canvas& render(Screen s) {
     hg::draw(portrait);
     return portrait;
   }
-  drawHeatmap(landscape);
+  if (s == SETTINGS) drawSettings(landscape);
+  else drawHeatmap(landscape);
   return landscape;
 }
 

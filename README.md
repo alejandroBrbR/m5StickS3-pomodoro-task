@@ -81,9 +81,37 @@ pio device monitor       # serial monitor
 ## Buttons
 | | Click | Hold |
 |---|---|---|
-| **B (side)**, any screen | +1 task completed today (with a chirp) | switch screen |
+| **B (side)** | +1 task completed today (with a chirp), on the hourglass and heatmap only | switch screen |
 | **A** on the hourglass | start / pause | reset phase |
 | **A** on the heatmap | older weeks | undo (-1 today) |
+| **A** on settings | next item | change value |
+
+## Settings
+
+Hold the side button to cycle screens: hourglass → heatmap → **settings**. On the settings screen, click **A** to move to the next item and hold **A** to change its value (minutes keep stepping while you hold).
+
+| Setting | Values |
+|---|---|
+| Theme | Dark, Light, Energy saver |
+| WiFi | On / Off (off disables NTP and the web UI) |
+| Focus | 5–90 min, steps of 5 |
+| Short break | 1–30 min |
+| Long break | 5–60 min, steps of 5 |
+| Long break every | 2–8 focus sessions |
+
+Changes are saved immediately. A timer change applies to the next phase (or right away if the current one hasn't started). The theme and timers can also be changed from the web UI.
+
+![Settings](docs/screenshots/settings.png)
+
+### Themes
+
+| Dark | Light | Energy saver |
+|:---:|:---:|:---:|
+| ![Dark](docs/screenshots/focus.png) | ![Light](docs/screenshots/theme-light.png) | ![Eco](docs/screenshots/theme-eco.png) |
+
+**Energy saver** saves battery: dim low-contrast colors, a darker backlight, the screen dims after 15 s instead of 45 s, the sand stops animating (it redraws twice a second instead of 20 times) and the CPU runs at 80 MHz instead of 240 MHz.
+
+![Light heatmap](docs/screenshots/heatmap-light.png)
 
 ## Flip gestures
 
@@ -114,5 +142,7 @@ The screen dims after 45 s of inactivity. A press of **A** on a dimmed screen on
 - `src/clock.*`: NTP time and the RX8130 RTC.
 - `src/web.*`: HTTP server and JSON API.
 - `src/flip.*`: IMU flip/shake detection for adding time.
+- `src/theme.*`: color palettes and power profile per theme.
+- `src/menu.*`: settings screen items and values.
 - `src/sound.*`: non-blocking beeps; powers the speaker amp only while playing.
 - `sim/`: desktop renderer (shims + `screenshots` PlatformIO env) and a mock web server, used for the screenshots.

@@ -2,9 +2,10 @@
 // tasks, for the M5StickS3.
 //
 // Buttons:
-//   B (side)    click: +1 task completed today  hold: switch screen
+//   B (side)    click: +1 task completed today (not on settings)  hold: switch screen
 //   Hourglass   A click: start/pause            A hold: reset phase
 //   Heatmap     A click: older weeks            A hold: undo (-1 today)
+//   Settings    A click: next item              A hold: change value
 //
 // Gestures (IMU):
 //   Fully upside down: adds 1 s per second (countdown paused meanwhile).
@@ -16,9 +17,11 @@
 #include "clock.h"
 #include "config.h"
 #include "flip.h"
+#include "menu.h"
 #include "pomodoro.h"
 #include "sound.h"
 #include "storage.h"
+#include "theme.h"
 #include "ui.h"
 #include "web.h"
 
@@ -27,10 +30,7 @@ static uint32_t lastDraw = 0;
 static uint32_t lastInput = 0;
 static bool dimmed = false;
 static bool netReady = false;
-
-static constexpr uint8_t BRIGHT = 110;
-static constexpr uint8_t DIM = 12;
-static constexpr uint32_t DIM_AFTER_MS = 45000;
+static bool wifiStarted = false;
 
 // M5GFX drives the StickS3 backlight with PWM at 256 Hz, which is audible:
 // at any brightness below 100% the backlight circuit hums. Moving the PWM
@@ -43,13 +43,13 @@ static void quietBacklight() {
   auto cfg = light->config();
   cfg.freq = 25000;
   light->config(cfg);
-  light->init(BRIGHT);
+  light->init(theme::p().brightness);
 }
 
 static void wake() {
   lastInput = millis();
   if (dimmed) {
-    M5.Display.setBrightness(BRIGHT);
+    M5.Display.setBrightness(theme::p().brightness);
     dimmed = false;
   }
 }
@@ -64,10 +64,12 @@ static void handleButtons() {
     if (!M5.BtnA.isPressed() && !M5.BtnB.isPressed()) swallow = false;
     return;
   }
-  // Side button click: complete a task from any screen. It works even when
-  // the screen is dimmed, so it can be logged mid-pomodoro without a wake-up press.
+  // Side button click: complete a task from the hourglass or the heatmap
+  // (not from settings). It works even when the screen is dimmed, so it can
+  // be logged mid-pomodoro without a wake-up press.
   if (M5.BtnB.wasClicked()) {
     wake();
+    if (screen == ui::SETTINGS) return;
     store::addDone(clockx::today());
     ui::toast(1);
     sound::taskDone();
@@ -91,6 +93,17 @@ static void handleButtons() {
   if (screen == ui::TIMER) {
     if (M5.BtnA.wasClicked()) pomo::toggle();
     if (M5.BtnA.wasHold()) pomo::reset();
+  } else if (screen == ui::SETTINGS) {
+    // Click: next item. Hold: change the value; numbers keep stepping while held.
+    static uint32_t nextRepeat = 0;
+    if (M5.BtnA.wasClicked()) menu::next();
+    if (M5.BtnA.wasHold()) {
+      menu::change();
+      nextRepeat = millis() + 450;
+    } else if (M5.BtnA.isHolding() && menu::repeatable() && millis() >= nextRepeat) {
+      menu::change();
+      nextRepeat = millis() + 250;
+    }
   } else {
     if (M5.BtnA.wasClicked()) ui::heatmapOlder();
     if (M5.BtnA.wasHold() && store::undoDone(clockx::today())) {
@@ -131,8 +144,38 @@ static void handleFlip() {
   }
 }
 
+static void startWifi() {
+  if (strlen(WIFI_SSID) == 0 || wifiStarted) return;
+  WiFi.mode(WIFI_STA);
+  WiFi.setHostname(MDNS_NAME);
+  WiFi.setAutoReconnect(true);
+  WiFi.begin(WIFI_SSID, WIFI_PASS);
+  wifiStarted = true;
+}
+
+static void stopWifi() {
+  if (!wifiStarted) return;
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_OFF);
+  wifiStarted = false;
+  netReady = false;
+}
+
+// Applies settings that need hardware changes, whether they came from the
+// settings screen or the web UI.
+static void applySettings() {
+  const auto& s = store::settings;
+  if (s.theme != theme::current()) {
+    theme::set((theme::Id)s.theme);
+    setCpuFrequencyMhz(theme::p().lowCpu ? 80 : 240);
+    M5.Display.setBrightness(dimmed ? theme::p().dimLevel : theme::p().brightness);
+  }
+  if (s.wifiOn && !wifiStarted) startWifi();
+  if (!s.wifiOn && wifiStarted) stopWifi();
+}
+
 static void handleNetwork() {
-  if (strlen(WIFI_SSID) == 0) return;
+  if (!wifiStarted) return;
   if (!netReady && WiFi.status() == WL_CONNECTED) {
     netReady = true;
     clockx::startNtp();
@@ -145,24 +188,21 @@ void setup() {
   auto cfg = M5.config();
   cfg.serial_baudrate = 115200;
   M5.begin(cfg);
-  quietBacklight();
-  M5.Display.setBrightness(BRIGHT);
   sound::begin();
   M5.BtnA.setHoldThresh(700);
   M5.BtnB.setHoldThresh(700);
 
   store::begin();
+  theme::set((theme::Id)store::settings.theme);
+  setCpuFrequencyMhz(theme::p().lowCpu ? 80 : 240);
+  quietBacklight();
+  M5.Display.setBrightness(theme::p().brightness);
   clockx::begin();
   pomo::begin();
   ui::begin();
   flip::begin();
 
-  if (strlen(WIFI_SSID) > 0) {
-    WiFi.mode(WIFI_STA);
-    WiFi.setHostname(MDNS_NAME);
-    WiFi.setAutoReconnect(true);
-    WiFi.begin(WIFI_SSID, WIFI_PASS);
-  }
+  if (store::settings.wifiOn) startWifi();
   lastInput = millis();
   ui::draw(screen);
 }
@@ -171,6 +211,7 @@ void loop() {
   M5.update();
   handleButtons();
   handleFlip();
+  applySettings();
   handleNetwork();
   web::loop();
   pomo::loop();
@@ -178,13 +219,15 @@ void loop() {
   sound::loop();
 
   if (pomo::st.alert) wake();  // keep the screen on while the alert is active
-  if (!dimmed && millis() - lastInput > DIM_AFTER_MS) {
-    M5.Display.setBrightness(DIM);
+  if (!dimmed && millis() - lastInput > theme::p().dimAfterMs) {
+    M5.Display.setBrightness(theme::p().dimLevel);
     dimmed = true;
   }
 
-  // The hourglass animates at ~20 fps; the heatmap rarely changes
-  uint32_t interval = (screen == ui::TIMER || ui::toastActive()) ? 50 : 250;
+  // The hourglass animates at ~20 fps (twice a second in the eco theme);
+  // the other screens change rarely.
+  bool fast = screen == ui::TIMER || ui::toastActive();
+  uint32_t interval = fast ? (theme::p().animate ? 50 : 500) : 250;
   if (millis() - lastDraw >= interval || web::dirty) {
     web::dirty = false;
     lastDraw = millis();
