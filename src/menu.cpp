@@ -43,15 +43,15 @@ const char* label(int item) {
   }
 }
 
-String value(int item) {
+const char* value(int item, char* buf, size_t len) {
   const auto& s = store::settings;
   switch (item) {
     case THEME: return theme::name((theme::Id)s.theme);
     case WIFI: return s.wifiOn ? "On" : "Off";
-    case WORK: return String(s.workMin) + " min";
-    case SHORT_BREAK: return String(s.shortMin) + " min";
-    case LONG_BREAK: return String(s.longMin) + " min";
-    case LONG_EVERY: return String(s.longEvery) + " sessions";
+    case WORK: snprintf(buf, len, "%u min", s.workMin); return buf;
+    case SHORT_BREAK: snprintf(buf, len, "%u min", s.shortMin); return buf;
+    case LONG_BREAK: snprintf(buf, len, "%u min", s.longMin); return buf;
+    case LONG_EVERY: snprintf(buf, len, "%u sessions", s.longEvery); return buf;
     default: return "";
   }
 }

@@ -36,7 +36,11 @@ static void play(std::initializer_list<Note> notes) {
   active = true;
 }
 
-void begin() { M5.Speaker.end(); }
+void begin() {
+  // Keep the amp off until a sound plays (ending a speaker that never
+  // started only logs an I2S error).
+  if (M5.Speaker.isRunning()) M5.Speaker.end();
+}
 
 void loop() {
   if (!active || (int32_t)(millis() - nextAt) < 0) return;

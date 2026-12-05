@@ -204,6 +204,8 @@ void setup() {
 
   if (store::settings.wifiOn) startWifi();
   lastInput = millis();
+  Serial.printf("[mem] heap free %u (min %u, largest %u), PSRAM %u/%u free\n", ESP.getFreeHeap(), ESP.getMinFreeHeap(),
+                ESP.getMaxAllocHeap(), ESP.getFreePsram(), ESP.getPsramSize());
   ui::draw(screen);
 }
 
