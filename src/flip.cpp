@@ -16,6 +16,7 @@ static constexpr float OFF_AXIS_MAX_SHAKING = 0.60f;
 static constexpr float FACE_DOWN_MIN = 0.80f;
 static constexpr float FACE_DOWN_MIN_SHAKING = 0.60f;
 static constexpr float SHAKE_PEAK = 0.70f;        // jolt beyond gravity that counts as a shake
+static constexpr float SHAKE_HARD = 3.00f;        // jolt (g) treated as the hardest shake
 static constexpr uint32_t SHAKE_WINDOW_MS = 900;  // 3 jolts within this window = shaking
 static constexpr uint32_t SHAKE_HOLD_MS = 400;    // keep "shaking" briefly after the last jolt
 static constexpr uint32_t SETTLE_MS = 400;        // must stay upside down this long to start
@@ -33,6 +34,8 @@ static Pose candidate = NORMAL;  // pose being confirmed before switching to it
 static uint32_t candidateSince = 0;
 static uint32_t peaks[3] = {0, 0, 0};
 static bool aboveShake = false;
+static float joltMax = 0;       // biggest jolt of the shake in progress
+static float joltAvg = 0;       // smoothed size of recent jolts
 static uint32_t lastPeak = 0;
 static uint32_t lastTick = 0;
 static float pendingMs = 0;
@@ -80,6 +83,11 @@ Flow flow() {
   return (shake && upright(shake)) ? REMOVING : NONE;
 }
 
+float intensity() {
+  if (joltAvg <= SHAKE_PEAK) return 0;
+  return min(1.0f, (joltAvg - SHAKE_PEAK) / (SHAKE_HARD - SHAKE_PEAK));
+}
+
 int32_t sessionMs() { return sessionTotal; }
 void resetSession() { sessionTotal = 0; }
 
@@ -93,8 +101,14 @@ static void detectShake(float ax, float ay, float az) {
     peaks[1] = peaks[2];
     peaks[2] = millis();
     lastPeak = peaks[2];
+    joltMax = 0;
+  }
+  if (above) joltMax = max(joltMax, jolt);
+  if (!above && aboveShake) {  // falling edge: fold this jolt's size into the average
+    joltAvg = joltAvg == 0 ? joltMax : joltAvg * 0.6f + joltMax * 0.4f;
   }
   aboveShake = above;
+  if (!shaking() && !above) joltAvg = 0;  // a new shake starts from scratch
 }
 
 static Pose classify(bool shake) {
@@ -145,7 +159,9 @@ int32_t update() {
   float rate = 0;  // seconds of timer per second
   switch (flow()) {
     case ADDING: rate = shake ? FLIP_SHAKE_ADD_SEC_PER_SEC : FLIP_ADD_SEC_PER_SEC; break;
-    case REMOVING: rate = -FLIP_SHAKE_REMOVE_SEC_PER_SEC; break;
+    case REMOVING:  // harder shaking removes more: 1x (gentle) .. MAX_MULT (hard)
+      rate = -FLIP_SHAKE_REMOVE_SEC_PER_SEC * (1.0f + (FLIP_SHAKE_REMOVE_MAX_MULT - 1) * intensity());
+      break;
     default: pendingMs = 0; return 0;
   }
   pendingMs += rate * 1000.0f * dt;

@@ -93,13 +93,13 @@ Like a real hourglass, turning the device over changes the time left in the curr
 |---|---|---|
 | Hold it **fully upside down** (within ~25°) | +1 s per second held; the countdown pauses meanwhile | sand rises back into the top bulb |
 | **Shake** it while upside down or **face down** | +5 s per second of shaking | sand rises |
-| **Shake** it while **upright** | -5 s per second of shaking | thick, fast stream |
+| **Shake** it while **upright** | -5 s per second shaking gently, up to -20 s per second shaking hard | thick, fast stream |
 
 | Rising (upside down) | Shaking upright |
 |:---:|:---:|
 | ![Rising](docs/screenshots/flip-rising.png) | ![Shaking](docs/screenshots/shake-faster.png) |
 
-While upside down the screen rotates so you can read it. A short click marks every 10 s changed. When the device is back to normal and still, it plays three notes (rising when time was added, falling when removed) and shows the net change, e.g. `+1:30` or `-0:25`. Holding it face down without shaking does nothing, and the timer is capped at 99 min. Rates and the cap are in `include/config.h` (`FLIP_*`).
+While upside down the screen rotates so you can read it. A short click marks every 10 s changed. When the device is back to normal and still, it plays three notes (rising when time was added, falling when removed) and shows the net change, e.g. `+1:30` or `-0:25`. Holding it face down without shaking does nothing, and the timer is capped at 99 min. Shake strength is measured from how big each jolt is (about 0.7 g counts as gentle, 3 g or more as hard). Rates, the hard-shake multiplier and the cap are in `include/config.h` (`FLIP_*`).
 
 The device learns which way is up from your button presses, so the gestures start working after the first press: hold it upright to learn "upside down" (and shaking upright), and lay it face up to learn "face down".
 
