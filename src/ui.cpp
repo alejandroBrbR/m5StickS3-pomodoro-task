@@ -18,6 +18,9 @@ static int heatPage = 0;  // 0 = most recent weeks
 static uint32_t toastUntil = 0;
 static int toastDelta = 0;
 static char toastMsg[12] = "";
+static Flow flowMode = FLOW_NORMAL;
+
+void setFlow(Flow f) { flowMode = f; }
 
 static uint16_t rgb(uint8_t r, uint8_t g, uint8_t b) { return M5.Display.color565(r, g, b); }
 
@@ -269,8 +272,27 @@ void draw(M5Canvas& big) {
     }
   }
 
-  // Sand stream: falling grains
-  if (st.running && r > 0.001f && r < 0.999f) {
+  // Sand stream
+  if (flowMode == FLOW_UP && targetB > 0.5f) {
+    // Adding time: grains rise from the pile, through the neck, into the top
+    int phase = (millis() / 70) % 3;
+    for (int y = peak - 1; y >= levelTop; y--)
+      if ((y + phase) % 3 != 0) c.drawPixel(CX, y, sandHi);
+    // little spray above the top surface
+    int hop = (millis() / 70) % 4;
+    if (levelTop - 1 - hop / 2 > TOP) c.drawPixel(CX + (hop == 1) - (hop == 3), levelTop - 1 - hop / 2, sandHi);
+  } else if (flowMode == FLOW_FAST && r > 0.001f) {
+    // Shaking upright: a thicker, faster stream
+    int phase = (millis() / 35) % 3;
+    for (int y = NECK; y < peak; y++) {
+      if ((y + 3 - phase) % 3 != 0) c.drawPixel(CX, y, sandHi);
+      if ((y + 4 - phase) % 3 == 0 && y > NECK + 1) {
+        c.drawPixel(CX - 1, y, sand);
+        c.drawPixel(CX + 1, y, sand);
+      }
+    }
+  } else if (st.running && r > 0.001f && r < 0.999f) {
+    // Normal: falling grains
     int phase = (millis() / 90) % 3;
     for (int y = NECK; y < peak; y++)
       if ((y + 3 - phase) % 3 != 0) c.drawPixel(CX, y, sandHi);

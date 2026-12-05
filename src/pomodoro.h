@@ -22,7 +22,9 @@ void loop();           // advances time; sets st.alert when the phase ends
 void toggle();         // start / pause (or continue after an alert)
 void reset();          // restarts the current phase
 void skip();           // jumps to the next phase without counting it
-void addTime(uint32_t ms);  // adds time to the current phase (capped)
+void addTime(uint32_t ms);     // adds time to the current phase (capped)
+void removeTime(uint32_t ms);  // removes time (never below 0)
+void hold(bool on);            // pauses the countdown while time is being added
 float remainingFraction();  // 1.0 full -> 0.0 empty
 const char* phaseName();
 

@@ -36,7 +36,7 @@ static bool aboveShake = false;
 static uint32_t lastPeak = 0;
 static uint32_t lastTick = 0;
 static float pendingMs = 0;
-static uint32_t addedMs = 0;
+static int32_t sessionTotal = 0;
 static Preferences prefs;
 
 void begin() {
@@ -70,10 +70,18 @@ Pose pose() { return curPose; }
 
 bool shaking() { return lastPeak && millis() - lastPeak < SHAKE_HOLD_MS && peaks[0] && lastPeak - peaks[0] < SHAKE_WINDOW_MS; }
 
-bool active() { return curPose == UPSIDE_DOWN ? millis() - poseSince >= SETTLE_MS : (curPose == FACE_DOWN && shaking()); }
+// Upright enough that shaking counts as "shake the sand down"
+static bool upright(bool shake) { return upSign && gy * upSign > (shake ? 0.5f : 0.6f); }
 
-uint32_t sessionAddedMs() { return addedMs; }
-void resetSession() { addedMs = 0; }
+Flow flow() {
+  bool shake = shaking();
+  if (curPose == UPSIDE_DOWN) return (shake || millis() - poseSince >= SETTLE_MS) ? ADDING : NONE;
+  if (curPose == FACE_DOWN) return shake ? ADDING : NONE;
+  return (shake && upright(shake)) ? REMOVING : NONE;
+}
+
+int32_t sessionMs() { return sessionTotal; }
+void resetSession() { sessionTotal = 0; }
 
 static void detectShake(float ax, float ay, float az) {
   // Jolt = how far the raw reading is from the smoothed gravity vector
@@ -99,7 +107,7 @@ static Pose classify(bool shake) {
   return NORMAL;
 }
 
-uint32_t update() {
+int32_t update() {
   if (!enabled) return 0;
   uint32_t now = millis();
   float dt = (now - lastTick) / 1000.0f;
@@ -134,14 +142,16 @@ uint32_t update() {
       pendingMs = 0;
     }
   }
-  if (curPose == NORMAL) return 0;
-  if (!active()) return 0;
-
-  float rate = shake ? FLIP_SHAKE_ADD_SEC_PER_SEC : (curPose == UPSIDE_DOWN ? FLIP_ADD_SEC_PER_SEC : 0);
+  float rate = 0;  // seconds of timer per second
+  switch (flow()) {
+    case ADDING: rate = shake ? FLIP_SHAKE_ADD_SEC_PER_SEC : FLIP_ADD_SEC_PER_SEC; break;
+    case REMOVING: rate = -FLIP_SHAKE_REMOVE_SEC_PER_SEC; break;
+    default: pendingMs = 0; return 0;
+  }
   pendingMs += rate * 1000.0f * dt;
-  uint32_t whole = (uint32_t)pendingMs;
+  int32_t whole = (int32_t)pendingMs;
   pendingMs -= whole;
-  addedMs += whole;
+  sessionTotal += whole;
   return whole;
 }
 

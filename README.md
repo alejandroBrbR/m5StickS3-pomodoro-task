@@ -87,17 +87,21 @@ pio device monitor       # serial monitor
 
 ## Flip gestures
 
-Like a real hourglass, turning the device over adds time to the current phase:
+Like a real hourglass, turning the device over changes the time left in the current phase:
 
-| Gesture | Adds |
-|---|---|
-| Hold it **fully upside down** (within ~25°) | 30 s per second held |
-| **Shake** it while upside down | 2 min per second of shaking |
-| **Shake** it while **face down** | 2 min per second of shaking |
+| Gesture | Effect | Animation |
+|---|---|---|
+| Hold it **fully upside down** (within ~25°) | +1 s per second held; the countdown pauses meanwhile | sand rises back into the top bulb |
+| **Shake** it while upside down or **face down** | +5 s per second of shaking | sand rises |
+| **Shake** it while **upright** | -5 s per second of shaking | thick, fast stream |
 
-While upside down the screen rotates so you can watch the sand refill, and a short click marks every minute added. When you turn it back you hear three rising notes and see the total (e.g. `+3:30`). Holding it face down without shaking does nothing, and the timer is capped at 99 min. Rates and the cap are in `include/config.h` (`FLIP_*`).
+| Rising (upside down) | Shaking upright |
+|:---:|:---:|
+| ![Rising](docs/screenshots/flip-rising.png) | ![Shaking](docs/screenshots/shake-faster.png) |
 
-The device learns which way is up from your button presses, so the gestures start working after the first press: hold it upright to learn "upside down", and lay it face up to learn "face down".
+While upside down the screen rotates so you can read it. A short click marks every 10 s changed. When the device is back to normal and still, it plays three notes (rising when time was added, falling when removed) and shows the net change, e.g. `+1:30` or `-0:25`. Holding it face down without shaking does nothing, and the timer is capped at 99 min. Rates and the cap are in `include/config.h` (`FLIP_*`).
+
+The device learns which way is up from your button presses, so the gestures start working after the first press: hold it upright to learn "upside down" (and shaking upright), and lay it face up to learn "face down".
 
 Sounds: a chirp when you complete a task and an alert when each phase ends; nothing else. The speaker amp is powered only while a sound plays, so it doesn't hiss while the timer runs.
 

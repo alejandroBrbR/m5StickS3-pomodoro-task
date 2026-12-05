@@ -3,19 +3,21 @@
 
 // Hourglass gestures with the IMU:
 //   - Fully upside down (screen's top pointing at the floor): adds time.
-//   - Shaking while upside down or face down: adds time much faster.
+//   - Shaking while upside down or face down: adds time faster.
+//   - Shaking while upright: removes time (the sand falls faster).
 namespace flip {
 
 enum Pose : uint8_t { NORMAL, UPSIDE_DOWN, FACE_DOWN };
+enum Flow : uint8_t { NONE, ADDING, REMOVING };
 
 void begin();
-// Reads the IMU and returns how many ms to add to the timer this tick.
-uint32_t update();
+// Reads the IMU and returns how many ms to add (>0) or remove (<0) this tick.
+int32_t update();
 
 Pose pose();
 bool shaking();
-bool active();          // currently adding time
-uint32_t sessionAddedMs();  // total added since the last resetSession()
+Flow flow();            // what the current gesture is doing to the timer
+int32_t sessionMs();    // net change since the last resetSession()
 void resetSession();
 
 // Call on every button press: the user is looking at the screen, so the

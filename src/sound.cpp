@@ -67,4 +67,6 @@ void tick() { play({{2600, 15, 0}}); }
 
 void timeAdded() { play({{1319, 60, 10}, {1568, 60, 10}, {2093, 110, 0}}); }
 
+void timeRemoved() { play({{2093, 60, 10}, {1568, 60, 10}, {1319, 110, 0}}); }
+
 }  // namespace sound

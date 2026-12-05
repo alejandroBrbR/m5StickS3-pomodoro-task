@@ -108,6 +108,18 @@ int main(int argc, char** argv) {
   ui::toast(1);
   writePpm(ui::render(ui::TIMER), out + "/task-done.ppm");
 
+  // Upside down: the sand rises back into the top bulb
+  g_simMillis = 140070;
+  setTimer(pomo::WORK, 25, 12 * 60 + 40, true, 1);
+  ui::setFlow(ui::FLOW_UP);
+  writePpm(ui::render(ui::TIMER), out + "/flip-rising.ppm");
+
+  // Shaking upright: thick, fast stream
+  setTimer(pomo::WORK, 25, 9 * 60 + 12, true, 1);
+  ui::setFlow(ui::FLOW_FAST);
+  writePpm(ui::render(ui::TIMER), out + "/shake-faster.ppm");
+  ui::setFlow(ui::FLOW_NORMAL);
+
   // Flip gesture just ended: the sand refilled and the total is shown
   g_simMillis = 150000;
   setTimer(pomo::WORK, 25, 22 * 60 + 5, true, 1);

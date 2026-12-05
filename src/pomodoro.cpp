@@ -11,6 +11,7 @@ namespace pomo {
 State st;
 static uint32_t lastTick = 0;
 static uint32_t alertSince = 0;
+static bool held = false;
 
 static uint32_t phaseMs(Phase p) {
   const auto& s = store::settings;
@@ -47,7 +48,7 @@ void loop() {
   uint32_t now = millis();
   uint32_t dt = now - lastTick;
   lastTick = now;
-  if (st.running) {
+  if (st.running && !held) {
     if (dt >= st.remainingMs) {
       st.remainingMs = 0;
       finishPhase();
@@ -98,6 +99,15 @@ void addTime(uint32_t ms) {
   st.durationMs = max(st.durationMs, st.remainingMs);
   st.extended = true;
 }
+
+void removeTime(uint32_t ms) {
+  // While paused keep at least 1 s, so the phase ends when it's resumed
+  uint32_t floor = st.running ? 0 : 1000;
+  st.remainingMs = st.remainingMs > ms + floor ? st.remainingMs - ms : min(st.remainingMs, floor);
+  st.extended = true;
+}
+
+void hold(bool on) { held = on; }
 
 float remainingFraction() {
   if (st.durationMs == 0) return 0;
