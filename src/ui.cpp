@@ -458,7 +458,7 @@ static void drawSettings(M5Canvas& c) {
   c.setFont(&fonts::Font2);
   c.setTextDatum(top_left);
   c.setTextColor(P.text);
-  c.drawString("Ajustes", 4, 1);
+  c.drawString("Settings", 4, 1);
   c.setFont(&fonts::Font0);
   c.setTextDatum(top_right);
   c.setTextColor(P.muted);
@@ -485,7 +485,7 @@ static void drawSettings(M5Canvas& c) {
   c.setFont(&fonts::Font0);
   c.setTextDatum(bottom_left);
   c.setTextColor(P.muted);
-  c.drawString("A: siguiente   A mantener: cambiar", 4, H - 1);
+  c.drawString("A: next item     Hold A: change value", 4, H - 1);
 }
 
 // ---------------------------------------------------------------- general

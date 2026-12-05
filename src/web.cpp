@@ -40,13 +40,13 @@ button{cursor:pointer}button:hover{border-color:var(--mut)}button.pri{background
 <section><h2>Tareas completadas</h2><div class="row" style="margin-bottom:12px"><button onclick="post('/api/done',{a:'undo'})">Deshacer &uacute;ltima</button></div>
 <div class="hm"><div class="grid" id="hm"></div></div>
 <div class="stats"><div><b id="sToday">0</b>hoy</div><div><b id="sStreak">0</b>racha (d&iacute;as)</div><div><b id="sTotal">0</b>total</div></div></section>
-<section><h2>Ajustes</h2><form class="set" onsubmit="saveSet(event)">
-<div><label>Foco</label><input type="number" id="w" min="1" max="120"></div>
-<div><label>Descanso corto</label><input type="number" id="s" min="1" max="60"></div>
-<div><label>Descanso largo</label><input type="number" id="l" min="1" max="60"></div>
-<div><label>Largo cada N</label><input type="number" id="e" min="1" max="12"></div>
-<div><label>Tema</label><select id="t"><option value="0">Oscuro</option><option value="1">Claro</option><option value="2">Ahorro</option></select></div>
-<div style="align-self:end"><button>Guardar</button></div></form></section>
+<section><h2>Settings</h2><form class="set" onsubmit="saveSet(event)">
+<div><label>Focus (min)</label><input type="number" id="w" min="1" max="120"></div>
+<div><label>Short break (min)</label><input type="number" id="s" min="1" max="60"></div>
+<div><label>Long break (min)</label><input type="number" id="l" min="1" max="60"></div>
+<div><label>Long break every</label><input type="number" id="e" min="1" max="12"></div>
+<div><label>Theme</label><select id="t"><option value="0">Dark</option><option value="1">Light</option><option value="2">Energy saver</option></select></div>
+<div style="align-self:end"><button>Save</button></div></form></section>
 </main><script>
 const $=id=>document.getElementById(id);let S=null;
 const post=(u,d)=>fetch(u,{method:'POST',body:new URLSearchParams(d||{})}).then(load);

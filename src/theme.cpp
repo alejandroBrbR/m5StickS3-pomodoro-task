@@ -129,9 +129,9 @@ const Palette& p() {
 
 const char* name(Id id) {
   switch (id) {
-    case LIGHT: return "Claro";
-    case ECO: return "Ahorro";
-    default: return "Oscuro";
+    case LIGHT: return "Light";
+    case ECO: return "Energy saver";
+    default: return "Dark";
   }
 }
 

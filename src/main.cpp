@@ -2,7 +2,7 @@
 // tasks, for the M5StickS3.
 //
 // Buttons:
-//   B (side)    click: +1 task completed today  hold: switch screen
+//   B (side)    click: +1 task completed today (not on settings)  hold: switch screen
 //   Hourglass   A click: start/pause            A hold: reset phase
 //   Heatmap     A click: older weeks            A hold: undo (-1 today)
 //   Settings    A click: next item              A hold: change value
@@ -64,10 +64,12 @@ static void handleButtons() {
     if (!M5.BtnA.isPressed() && !M5.BtnB.isPressed()) swallow = false;
     return;
   }
-  // Side button click: complete a task from any screen. It works even when
-  // the screen is dimmed, so it can be logged mid-pomodoro without a wake-up press.
+  // Side button click: complete a task from the hourglass or the heatmap
+  // (not from settings). It works even when the screen is dimmed, so it can
+  // be logged mid-pomodoro without a wake-up press.
   if (M5.BtnB.wasClicked()) {
     wake();
+    if (screen == ui::SETTINGS) return;
     store::addDone(clockx::today());
     ui::toast(1);
     sound::taskDone();

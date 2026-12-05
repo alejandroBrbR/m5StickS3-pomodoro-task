@@ -81,7 +81,7 @@ pio device monitor       # serial monitor
 ## Buttons
 | | Click | Hold |
 |---|---|---|
-| **B (side)**, any screen | +1 task completed today (with a chirp) | switch screen |
+| **B (side)** | +1 task completed today (with a chirp), on the hourglass and heatmap only | switch screen |
 | **A** on the hourglass | start / pause | reset phase |
 | **A** on the heatmap | older weeks | undo (-1 today) |
 | **A** on settings | next item | change value |
@@ -92,12 +92,12 @@ Hold the side button to cycle screens: hourglass → heatmap → **settings**. O
 
 | Setting | Values |
 |---|---|
-| Tema | Oscuro, Claro, Ahorro |
-| WiFi | Encendido / Apagado (off disables NTP and the web UI) |
-| Foco | 5–90 min, steps of 5 |
-| Descanso | 1–30 min |
-| Descanso largo | 5–60 min, steps of 5 |
-| Largo cada | every 2–8 focus sessions |
+| Theme | Dark, Light, Energy saver |
+| WiFi | On / Off (off disables NTP and the web UI) |
+| Focus | 5–90 min, steps of 5 |
+| Short break | 1–30 min |
+| Long break | 5–60 min, steps of 5 |
+| Long break every | 2–8 focus sessions |
 
 Changes are saved immediately. A timer change applies to the next phase (or right away if the current one hasn't started). The theme and timers can also be changed from the web UI.
 
@@ -105,11 +105,11 @@ Changes are saved immediately. A timer change applies to the next phase (or righ
 
 ### Themes
 
-| Oscuro (dark) | Claro (light) | Ahorro (energy saver) |
+| Dark | Light | Energy saver |
 |:---:|:---:|:---:|
 | ![Dark](docs/screenshots/focus.png) | ![Light](docs/screenshots/theme-light.png) | ![Eco](docs/screenshots/theme-eco.png) |
 
-**Ahorro** saves battery: dim low-contrast colors, a darker backlight, the screen dims after 15 s instead of 45 s, the sand stops animating (it redraws twice a second instead of 20 times) and the CPU runs at 80 MHz instead of 240 MHz.
+**Energy saver** saves battery: dim low-contrast colors, a darker backlight, the screen dims after 15 s instead of 45 s, the sand stops animating (it redraws twice a second instead of 20 times) and the CPU runs at 80 MHz instead of 240 MHz.
 
 ![Light heatmap](docs/screenshots/heatmap-light.png)
 

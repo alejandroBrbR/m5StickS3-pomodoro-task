@@ -28,6 +28,6 @@ struct Palette {
 void set(Id id);
 Id current();
 const Palette& p();
-const char* name(Id id);  // Spanish label shown in the UI
+const char* name(Id id);  // label shown on the settings screen
 
 }  // namespace theme

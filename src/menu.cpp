@@ -33,12 +33,12 @@ bool repeatable() { return sel >= WORK; }
 
 const char* label(int item) {
   switch (item) {
-    case THEME: return "Tema";
+    case THEME: return "Theme";
     case WIFI: return "WiFi";
-    case WORK: return "Foco";
-    case SHORT_BREAK: return "Descanso";
-    case LONG_BREAK: return "Descanso largo";
-    case LONG_EVERY: return "Largo cada";
+    case WORK: return "Focus";
+    case SHORT_BREAK: return "Short break";
+    case LONG_BREAK: return "Long break";
+    case LONG_EVERY: return "Long break every";
     default: return "";
   }
 }
@@ -47,11 +47,11 @@ String value(int item) {
   const auto& s = store::settings;
   switch (item) {
     case THEME: return theme::name((theme::Id)s.theme);
-    case WIFI: return s.wifiOn ? "Encendido" : "Apagado";
+    case WIFI: return s.wifiOn ? "On" : "Off";
     case WORK: return String(s.workMin) + " min";
     case SHORT_BREAK: return String(s.shortMin) + " min";
     case LONG_BREAK: return String(s.longMin) + " min";
-    case LONG_EVERY: return String(s.longEvery) + " focos";
+    case LONG_EVERY: return String(s.longEvery) + " sessions";
     default: return "";
   }
 }
