@@ -108,6 +108,12 @@ int main(int argc, char** argv) {
   ui::toast(1);
   writePpm(ui::render(ui::TIMER), out + "/task-done.ppm");
 
+  // Flip gesture just ended: the sand refilled and the total is shown
+  g_simMillis = 150000;
+  setTimer(pomo::WORK, 25, 22 * 60 + 5, true, 1);
+  ui::toastText("+3:30");
+  writePpm(ui::render(ui::TIMER), out + "/time-added.ppm");
+
   g_simMillis = 200000 + 400;
   setTimer(pomo::WORK, 25, 25 * 60, false, 0, true);
   writePpm(ui::render(ui::TIMER), out + "/phase-end.ppm");

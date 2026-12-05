@@ -17,12 +17,20 @@ static int currentRotation = -1;
 static int heatPage = 0;  // 0 = most recent weeks
 static uint32_t toastUntil = 0;
 static int toastDelta = 0;
+static char toastMsg[12] = "";
 
 static uint16_t rgb(uint8_t r, uint8_t g, uint8_t b) { return M5.Display.color565(r, g, b); }
 
 void toast(int delta) {
   toastDelta = delta;
+  snprintf(toastMsg, sizeof(toastMsg), "%+d", delta);
   toastUntil = millis() + 1200;
+}
+
+void toastText(const char* text, uint32_t ms) {
+  toastDelta = text[0] == '-' ? -1 : 1;
+  snprintf(toastMsg, sizeof(toastMsg), "%s", text);
+  toastUntil = millis() + ms;
 }
 bool toastActive() { return millis() < toastUntil; }
 
@@ -292,14 +300,15 @@ void draw(M5Canvas& big) {
   snprintf(foot, sizeof(foot), "HOY %u", store::countForDay(clockx::today()));
   pixText(c, (W - textW(foot, 1)) / 2, H - 5, foot, green);
 
-  // Toast when adding / undoing a task
+  // Toast for tasks ("+1") and added time ("+3:30")
   if (toastActive()) {
-    const char* t = toastDelta > 0 ? "+1" : "-1";
-    int tw = textW(t, 2);
-    int bx = CX - tw / 2 - 3, by = NECK - 7;
-    c.fillRect(bx, by, tw + 6, 14, TFT_BLACK);
-    c.drawRect(bx, by, tw + 6, 14, toastDelta > 0 ? green : dim);
-    pixText(c, bx + 3, by + 2, t, toastDelta > 0 ? green : shine, 2);
+    const char* t = toastMsg;
+    int sc = textW(t, 2) + 6 <= W ? 2 : 1;  // long text drops to 1x to fit
+    int tw = textW(t, sc), th = 5 * sc + 4;
+    int bx = CX - tw / 2 - 3, by = NECK - th / 2;
+    c.fillRect(bx, by, tw + 6, th, TFT_BLACK);
+    c.drawRect(bx, by, tw + 6, th, toastDelta > 0 ? green : dim);
+    pixText(c, bx + 3, by + 2, t, toastDelta > 0 ? green : shine, sc);
   } else if (st.alert) {
     c.fillRect(CX - 6, NECK - 5, 13, 11, TFT_BLACK);
     c.drawRect(CX - 6, NECK - 5, 13, 11, sand);
@@ -421,10 +430,11 @@ static void drawHeatmap(M5Canvas& c) {
   }
 
   if (toastActive()) {
-    const char* t = toastDelta > 0 ? "+1" : "-1";
-    c.fillRoundRect(W / 2 - 30, 45, 60, 34, 4, TFT_BLACK);
-    c.drawRoundRect(W / 2 - 30, 45, 60, 34, 4, toastDelta > 0 ? cols[4] : TFT_DARKGREY);
+    const char* t = toastMsg;
     c.setFont(&fonts::Font4);
+    int bw = max(60, (int)c.textWidth(t) + 20);
+    c.fillRoundRect(W / 2 - bw / 2, 45, bw, 34, 4, TFT_BLACK);
+    c.drawRoundRect(W / 2 - bw / 2, 45, bw, 34, 4, toastDelta > 0 ? cols[4] : TFT_DARKGREY);
     c.setTextDatum(middle_center);
     c.setTextColor(toastDelta > 0 ? cols[4] : TFT_LIGHTGREY);
     c.drawString(t, W / 2, 62);
@@ -454,8 +464,8 @@ M5Canvas& render(Screen s) {
   return landscape;
 }
 
-void draw(Screen s) {
-  int rot = s == TIMER ? 0 : 1;
+void draw(Screen s, bool upsideDown) {
+  int rot = (s == TIMER ? 0 : 1) + (upsideDown ? 2 : 0);
   if (rot != currentRotation) {
     M5.Display.setRotation(rot);
     currentRotation = rot;

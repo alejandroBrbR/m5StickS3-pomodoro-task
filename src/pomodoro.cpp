@@ -2,6 +2,7 @@
 
 #include <M5Unified.h>
 
+#include "config.h"
 #include "sound.h"
 #include "storage.h"
 
@@ -22,6 +23,7 @@ static void setPhase(Phase p) {
   st.durationMs = phaseMs(p);
   st.remainingMs = st.durationMs;
   st.running = false;
+  st.extended = false;
 }
 
 static void finishPhase() {
@@ -59,7 +61,7 @@ void loop() {
     sound::reminder();
   }
   // If durations change from the web and the phase hasn't started, apply them
-  if (!st.running && st.remainingMs == st.durationMs && st.durationMs != phaseMs(st.phase)) {
+  if (!st.running && !st.extended && st.remainingMs == st.durationMs && st.durationMs != phaseMs(st.phase)) {
     st.durationMs = st.remainingMs = phaseMs(st.phase);
   }
 }
@@ -87,6 +89,14 @@ void skip() {
     if (st.phase == LONG_BREAK) st.cycle = 0;
     setPhase(WORK);
   }
+}
+
+void addTime(uint32_t ms) {
+  const uint32_t cap = (uint32_t)FLIP_MAX_MIN * 60000UL;
+  st.remainingMs = min(cap, st.remainingMs + ms);
+  // The sand refills: the glass never holds more than the phase length
+  st.durationMs = max(st.durationMs, st.remainingMs);
+  st.extended = true;
 }
 
 float remainingFraction() {

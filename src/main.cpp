@@ -5,12 +5,16 @@
 //   B (side)    click: +1 task completed today  hold: switch screen
 //   Hourglass   A click: start/pause            A hold: reset phase
 //   Heatmap     A click: older weeks            A hold: undo (-1 today)
+//
+// Gestures (IMU):
+//   Fully upside down: adds time. Shaking upside down or face down: adds more.
 
 #include <M5Unified.h>
 #include <WiFi.h>
 
 #include "clock.h"
 #include "config.h"
+#include "flip.h"
 #include "pomodoro.h"
 #include "sound.h"
 #include "storage.h"
@@ -50,6 +54,10 @@ static void wake() {
 }
 
 static void handleButtons() {
+  // A button press means the user is looking at the screen right side up:
+  // the IMU uses it to learn which way is "up" for the flip gesture.
+  if ((M5.BtnA.wasPressed() || M5.BtnB.wasPressed()) && flip::pose() == flip::NORMAL) flip::learnUpright();
+
   static bool swallow = false;  // the press that wakes the screen does nothing else
   if (swallow) {
     if (!M5.BtnA.isPressed() && !M5.BtnB.isPressed()) swallow = false;
@@ -91,6 +99,29 @@ static void handleButtons() {
   }
 }
 
+// Flip gesture: add time while it's active, then show the total when the
+// device is turned back.
+static void handleFlip() {
+  uint32_t add = flip::update();
+  if (add) {
+    uint32_t before = flip::sessionAddedMs() - add;
+    pomo::addTime(add);
+    if (flip::sessionAddedMs() / 60000 != before / 60000) sound::tick();
+  }
+  if (flip::active()) {
+    wake();
+    if (screen != ui::TIMER) screen = ui::TIMER;  // show the hourglass refilling
+  }
+  if (flip::pose() == flip::NORMAL && flip::sessionAddedMs() > 0) {
+    uint32_t s = (flip::sessionAddedMs() + 500) / 1000;
+    char msg[12];
+    snprintf(msg, sizeof(msg), "+%lu:%02lu", (unsigned long)(s / 60), (unsigned long)(s % 60));
+    ui::toastText(msg);
+    sound::timeAdded();
+    flip::resetSession();
+  }
+}
+
 static void handleNetwork() {
   if (strlen(WIFI_SSID) == 0) return;
   if (!netReady && WiFi.status() == WL_CONNECTED) {
@@ -115,6 +146,7 @@ void setup() {
   clockx::begin();
   pomo::begin();
   ui::begin();
+  flip::begin();
 
   if (strlen(WIFI_SSID) > 0) {
     WiFi.mode(WIFI_STA);
@@ -129,6 +161,7 @@ void setup() {
 void loop() {
   M5.update();
   handleButtons();
+  handleFlip();
   handleNetwork();
   web::loop();
   pomo::loop();
@@ -146,7 +179,7 @@ void loop() {
   if (millis() - lastDraw >= interval || web::dirty) {
     web::dirty = false;
     lastDraw = millis();
-    ui::draw(screen);
+    ui::draw(screen, flip::pose() == flip::UPSIDE_DOWN);
   }
   delay(5);
 }

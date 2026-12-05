@@ -63,4 +63,8 @@ void taskDone() { play({{1568, 70, 15}, {2093, 130, 0}}); }
 
 void taskUndo() { play({{700, 80, 0}}); }
 
+void tick() { play({{2600, 15, 0}}); }
+
+void timeAdded() { play({{1319, 60, 10}, {1568, 60, 10}, {2093, 110, 0}}); }
+
 }  // namespace sound
