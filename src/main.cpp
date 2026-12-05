@@ -18,6 +18,7 @@
 #include "config.h"
 #include "flip.h"
 #include "menu.h"
+#include "net.h"
 #include "pomodoro.h"
 #include "sound.h"
 #include "storage.h"
@@ -29,8 +30,6 @@ static ui::Screen screen = ui::TIMER;
 static uint32_t lastDraw = 0;
 static uint32_t lastInput = 0;
 static bool dimmed = false;
-static bool netReady = false;
-static bool wifiStarted = false;
 
 // M5GFX drives the StickS3 backlight with PWM at 256 Hz, which is audible:
 // at any brightness below 100% the backlight circuit hums. Moving the PWM
@@ -97,7 +96,9 @@ static void handleButtons() {
     // Click: next item. Hold: change the value; numbers keep stepping while held.
     static uint32_t nextRepeat = 0;
     if (M5.BtnA.wasClicked()) menu::next();
-    if (M5.BtnA.wasHold()) {
+    if (M5.BtnA.wasHold() && menu::selected() == menu::WIFI_SETUP) {
+      net::toggleSetup();
+    } else if (M5.BtnA.wasHold()) {
       menu::change();
       nextRepeat = millis() + 450;
     } else if (M5.BtnA.isHolding() && menu::repeatable() && millis() >= nextRepeat) {
@@ -144,43 +145,14 @@ static void handleFlip() {
   }
 }
 
-static void startWifi() {
-  if (strlen(WIFI_SSID) == 0 || wifiStarted) return;
-  WiFi.mode(WIFI_STA);
-  WiFi.setHostname(MDNS_NAME);
-  WiFi.setAutoReconnect(true);
-  WiFi.begin(WIFI_SSID, WIFI_PASS);
-  wifiStarted = true;
-}
-
-static void stopWifi() {
-  if (!wifiStarted) return;
-  WiFi.disconnect(true);
-  WiFi.mode(WIFI_OFF);
-  wifiStarted = false;
-  netReady = false;
-}
-
 // Applies settings that need hardware changes, whether they came from the
-// settings screen or the web UI.
+// settings screen or the web UI. WiFi follows its setting in net::loop().
 static void applySettings() {
   const auto& s = store::settings;
   if (s.theme != theme::current()) {
     theme::set((theme::Id)s.theme);
     setCpuFrequencyMhz(theme::p().lowCpu ? 80 : 240);
     M5.Display.setBrightness(dimmed ? theme::p().dimLevel : theme::p().brightness);
-  }
-  if (s.wifiOn && !wifiStarted) startWifi();
-  if (!s.wifiOn && wifiStarted) stopWifi();
-}
-
-static void handleNetwork() {
-  if (!wifiStarted) return;
-  if (!netReady && WiFi.status() == WL_CONNECTED) {
-    netReady = true;
-    clockx::startNtp();
-    web::begin();
-    Serial.printf("WiFi OK: http://%s  (http://%s.local)\n", WiFi.localIP().toString().c_str(), MDNS_NAME);
   }
 }
 
@@ -201,8 +173,8 @@ void setup() {
   pomo::begin();
   ui::begin();
   flip::begin();
+  net::begin();
 
-  if (store::settings.wifiOn) startWifi();
   lastInput = millis();
   Serial.printf("[mem] heap free %u (min %u, largest %u), PSRAM %u/%u free\n", ESP.getFreeHeap(), ESP.getMinFreeHeap(),
                 ESP.getMaxAllocHeap(), ESP.getFreePsram(), ESP.getPsramSize());
@@ -214,7 +186,7 @@ void loop() {
   handleButtons();
   handleFlip();
   applySettings();
-  handleNetwork();
+  net::loop(store::settings.wifiOn);
   web::loop();
   pomo::loop();
   clockx::loop();

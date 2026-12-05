@@ -5,6 +5,15 @@ Firmware for the M5StickS3 featuring:
 - **GitHub-style heatmap** of **tasks completed per day** (24 weeks on the device, 53 on the web), plus today, streak and total.
 - **Battery indicator** in the top-right corner: 5 segments, green / orange / red by level, filling up in a loop while charging.
 - **Web UI** at `http://pomodoro.local` to control the timer, add or undo tasks, view the heatmap and change the durations.
+- **Works without WiFi**: tasks and the heatmap work from the first boot. WiFi is set up from your phone, with no rebuild needed (see [WiFi and date](#wifi-and-date)).
+
+## Install a release
+
+Download `m5sticks3-pomodoro-vX.Y.Z.bin` from [Releases](https://github.com/alejandroBrbR/m5StickS3-pomodoro-task/releases) and flash it at offset `0x0`:
+```bash
+esptool.py --chip esp32s3 write_flash 0x0 m5sticks3-pomodoro-vX.Y.Z.bin
+```
+Then set up WiFi from the device (Settings → WiFi setup).
 
 ## Screenshots
 
@@ -36,7 +45,7 @@ The first build downloads the ESP32-S3 toolchain and the M5Unified/M5GFX librari
 make setup     # install PlatformIO (skip if you already have `pio`)
 make secrets   # create include/secrets.h
 ```
-Edit `include/secrets.h` with your WiFi name and password. If you're not in Mexico City, also set your time zone in `include/config.h` (`TZ_INFO`, a POSIX TZ string).
+Edit `include/secrets.h` with your WiFi name and password. This is optional: without it, set up WiFi from the device instead. If you're not in Mexico City, also set your time zone in `include/config.h` (`TZ_INFO`, a POSIX TZ string); setting the time from a browser replaces it.
 
 Then plug in the StickS3 and run:
 ```bash
@@ -75,7 +84,7 @@ pio device monitor       # serial monitor
 
 ### Troubleshooting
 - **Device not detected / upload fails**: hold the side button while plugging in USB to enter download mode, then run `make upload` again.
-- **"sin hora" on the heatmap**: the device has no date yet. Check the WiFi credentials in `include/secrets.h`; once NTP syncs, the date is saved to the built-in RTC.
+- **"sin fecha" on the heatmap**: the device doesn't know the date yet. Tasks still count; run WiFi setup (or open the web UI) once to set it.
 - **Charge-only cable**: if `make devices` shows nothing, try another USB-C cable.
 
 ## Buttons
@@ -93,7 +102,8 @@ Hold the side button to cycle screens: hourglass → heatmap → **settings**. O
 | Setting | Values |
 |---|---|
 | Theme | Dark, Light, Energy saver |
-| WiFi | On / Off (off disables NTP and the web UI) |
+| WiFi | On / Off (off disables NTP and the web UI). "No network" until one is set up |
+| WiFi setup | Hold A to start the setup portal, hold again to cancel |
 | Focus | 5–90 min, steps of 5 |
 | Short break | 1–30 min |
 | Long break | 5–60 min, steps of 5 |
@@ -102,6 +112,18 @@ Hold the side button to cycle screens: hourglass → heatmap → **settings**. O
 Changes are saved immediately. A timer change applies to the next phase (or right away if the current one hasn't started). The theme and timers can also be changed from the web UI.
 
 ![Settings](docs/screenshots/settings.png)
+
+## WiFi and date
+
+**Setting up WiFi without rebuilding**: in Settings, select *WiFi setup* and hold **A**. The device opens its own network, `Pomodoro-XXXX`. Join it from your phone; a page opens (or go to `http://192.168.4.1`) where you pick your network and type its password. The device saves it and connects. A network saved this way takes priority over `include/secrets.h`; builds with `secrets.h` and nothing saved connect like before.
+
+**Date and time zone**: they come from NTP once connected, or from your phone: the setup page and the web UI send the browser's clock and time zone to the device, so the date is set even if your network has no internet. The built-in RTC keeps the date across reboots.
+
+**Offline**: if the device has never had a date, it still counts days with its RTC, so tasks, streak and the heatmap work from the first boot (without month and weekday labels). When the real date arrives, those days are moved to their real dates.
+
+| WiFi setup | Heatmap without a date |
+|:---:|:---:|
+| ![WiFi setup](docs/screenshots/wifi-setup.png) | ![Heatmap offline](docs/screenshots/heatmap-offline.png) |
 
 ### Themes
 
@@ -139,8 +161,9 @@ The screen dims after 45 s of inactivity. A press of **A** on a dimmed screen on
 - `src/pomodoro.*`: state machine (focus / short break / long break).
 - `src/ui.cpp`: pixel-art hourglass (portrait) and heatmap (landscape).
 - `src/storage.*`: settings and per-day history in NVS (kept across power-off).
-- `src/clock.*`: NTP time and the RX8130 RTC.
-- `src/web.*`: HTTP server and JSON API.
+- `src/clock.*`: NTP / browser time, time zone, offline day count and the RX8130 RTC.
+- `src/web.*`: HTTP server, JSON API and WiFi setup page.
+- `src/net.*`: WiFi connection, saved network and the setup access point (captive portal).
 - `src/flip.*`: IMU flip/shake detection for adding time.
 - `src/theme.*`: color palettes and power profile per theme.
 - `src/menu.*`: settings screen items and values.

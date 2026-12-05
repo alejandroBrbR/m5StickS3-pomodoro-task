@@ -19,6 +19,9 @@ struct Settings {
   uint8_t theme;   // theme::Id
   uint8_t wifiOn;  // 1 = connect to WiFi
   uint16_t _pad;
+  int16_t tzMin;  // UTC offset from the browser, JS style (minutes west of UTC)
+  uint8_t tzSet;  // 1 = use tzMin instead of TZ_INFO
+  uint8_t _pad2;
 };
 
 namespace store {
@@ -34,6 +37,11 @@ bool undoDone(int32_t day);  // -1 (if that day has any)
 uint16_t countForDay(int32_t day);
 uint32_t total();
 int streak(int32_t today);
+
+// Days counted before the device knew the real date (see clockx) are below
+// this; once the date is known they are moved by `offset` days.
+constexpr int32_t REAL_DAYS_FROM = 19358;  // 2023-01-01
+void shiftOfflineDays(int32_t offset);
 
 // Iterates valid history: cb(day, count)
 template <typename F>

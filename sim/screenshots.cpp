@@ -10,6 +10,7 @@
 #include "clock.h"
 #include "pomodoro.h"
 #include "menu.h"
+#include "net.h"
 #include "storage.h"
 #include "theme.h"
 #include "ui.h"
@@ -19,12 +20,20 @@ SimM5 M5;
 
 // ---------------------------------------------------------------- fake clock
 static constexpr int32_t TODAY = 20792;  // 2026-12-05 (Saturday)
+static bool g_dated = true;    // false: no real date yet (offline day count)
+static bool g_setup = false;   // WiFi setup portal running
+
+namespace net {
+bool setupActive() { return g_setup; }
+const char* apName() { return "Pomodoro-B164"; }
+bool hasNetwork() { return true; }
+}  // namespace net
 
 namespace clockx {
 void begin() {}
 void startNtp() {}
 void loop() {}
-bool valid() { return true; }
+bool valid() { return g_dated; }
 int32_t today() { return TODAY; }
 int weekday(int32_t day) { return (int)(((day % 7) + 11) % 7); }
 void civil(int32_t z, int& y, int& m, int& d) {
@@ -138,7 +147,18 @@ int main(int argc, char** argv) {
   // Settings screen, with the focus length selected
   menu::next();
   menu::next();
+  menu::next();
   writePpm(ui::render(ui::SETTINGS), out + "/settings.ppm");
+
+  // WiFi setup instructions
+  g_setup = true;
+  writePpm(ui::render(ui::SETTINGS), out + "/wifi-setup.ppm");
+  g_setup = false;
+
+  // Heatmap before the device knows the date: days counted, no labels
+  g_dated = false;
+  writePpm(ui::render(ui::HEATMAP), out + "/heatmap-offline.ppm");
+  g_dated = true;
 
   // Same hourglass and heatmap in the other themes
   for (auto id : {theme::LIGHT, theme::ECO}) {
