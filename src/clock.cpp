@@ -10,6 +10,23 @@
 namespace clockx {
 
 static bool rtcWritten = false;
+static bool wasValid = false;
+static int32_t offlineDay = 0;  // last day counted while the date was unknown
+static char tz[24] = TZ_INFO;
+
+// POSIX TZ from the browser offset: JS gives minutes west of UTC, which is
+// the same sign POSIX uses ("LOC6" = UTC-6, "LOC-5:30" = UTC+5:30).
+static void applyTz() {
+  const auto& s = store::settings;
+  if (s.tzSet) {
+    int a = abs(s.tzMin);
+    snprintf(tz, sizeof(tz), "LOC%s%d:%02d", s.tzMin < 0 ? "-" : "", a / 60, a % 60);
+  } else {
+    snprintf(tz, sizeof(tz), "%s", TZ_INFO);
+  }
+  setenv("TZ", tz, 1);
+  tzset();
+}
 
 // Howard Hinnant's civil date algorithms
 static int32_t daysFromCivil(int y, unsigned m, unsigned d) {
@@ -42,35 +59,58 @@ bool valid() {
 }
 
 void begin() {
-  setenv("TZ", TZ_INFO, 1);
-  tzset();
+  applyTz();
   if (M5.Rtc.isEnabled()) {
+    // The RTC stores UTC. A real date (2024+) is used as is; anything else
+    // means it was never set, so it keeps counting from 2000-01-01.
     auto dt = M5.Rtc.getDateTime();
-    if (dt.date.year >= 2024) {
-      // The RTC stores UTC
-      struct tm t = {};
-      t.tm_year = dt.date.year - 1900;
-      t.tm_mon = dt.date.month - 1;
-      t.tm_mday = dt.date.date;
-      t.tm_hour = dt.time.hours;
-      t.tm_min = dt.time.minutes;
-      t.tm_sec = dt.time.seconds;
-      time_t epoch = (time_t)daysFromCivil(dt.date.year, dt.date.month, dt.date.date) * 86400 +
-                     t.tm_hour * 3600 + t.tm_min * 60 + t.tm_sec;
-      timeval tv = {epoch, 0};
-      settimeofday(&tv, nullptr);
-      rtcWritten = true;
+    bool sane = dt.date.year >= 2000 && dt.date.year <= 2099 && dt.date.month >= 1 && dt.date.month <= 12 &&
+                dt.date.date >= 1 && dt.date.date <= 31 && dt.time.hours < 24 && dt.time.minutes < 60;
+    if (!sane) {
+      m5::rtc_datetime_t start;
+      start.date = {2000, 1, 1, 6};
+      start.time = {0, 0, 0};
+      M5.Rtc.setDateTime(start);
+      dt = start;
     }
+    time_t epoch = (time_t)daysFromCivil(dt.date.year, dt.date.month, dt.date.date) * 86400 +
+                   dt.time.hours * 3600 + dt.time.minutes * 60 + dt.time.seconds;
+    timeval tv = {epoch, 0};
+    settimeofday(&tv, nullptr);
+    rtcWritten = valid();
   }
+  wasValid = valid();
 }
 
 void startNtp() {
   rtcWritten = false;
-  configTzTime(TZ_INFO, "pool.ntp.org", "time.google.com");
+  configTzTime(tz, "pool.ntp.org", "time.google.com");
+}
+
+void setFromBrowser(int64_t epochMs, int tzMin) {
+  if (epochMs < 1700000000000LL) return;
+  auto& s = store::settings;
+  if (!s.tzSet || s.tzMin != tzMin) {
+    s.tzMin = tzMin;
+    s.tzSet = 1;
+    store::saveSettings();
+    applyTz();
+  }
+  timeval tv = {(time_t)(epochMs / 1000), (suseconds_t)((epochMs % 1000) * 1000)};
+  settimeofday(&tv, nullptr);
+  rtcWritten = false;  // loop() writes it to the RTC
 }
 
 void loop() {
-  if (!valid()) return;
+  if (!valid()) {
+    offlineDay = today();
+    return;
+  }
+  if (!wasValid) {
+    // The real date just arrived: move the days counted offline to real dates
+    wasValid = true;
+    if (offlineDay > 0) store::shiftOfflineDays(today() - offlineDay);
+  }
   int32_t d = today();
   if (d != store::settings.lastKnownDay) {
     store::settings.lastKnownDay = d;
@@ -86,7 +126,7 @@ void loop() {
 }
 
 int32_t today() {
-  if (!valid()) return store::settings.lastKnownDay;
+  if (!valid()) return max<int32_t>(1, time(nullptr) / 86400);  // offline count (UTC days)
   time_t now = time(nullptr);
   struct tm lt;
   localtime_r(&now, &lt);

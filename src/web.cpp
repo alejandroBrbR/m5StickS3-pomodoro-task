@@ -7,6 +7,7 @@
 
 #include "clock.h"
 #include "config.h"
+#include "net.h"
 #include "pomodoro.h"
 #include "sound.h"
 #include "storage.h"
@@ -49,7 +50,7 @@ button{cursor:pointer}button:hover{border-color:var(--mut)}button.pri{background
 <div><label>Theme</label><select id="t"><option value="0">Dark</option><option value="1">Light</option><option value="2">Energy saver</option></select></div>
 <div style="align-self:end"><button>Save</button></div></form></section>
 </main><script>
-const $=id=>document.getElementById(id);let S=null;
+const $=id=>document.getElementById(id);let S=null,synced=0;
 const post=(u,d)=>fetch(u,{method:'POST',body:new URLSearchParams(d||{})}).then(load);
 const act=a=>post('/api/timer',{a});
 function saveSet(e){e.preventDefault();post('/api/settings',{w:$('w').value,s:$('s').value,l:$('l').value,e:$('e').value,t:$('t').value})}
@@ -60,13 +61,14 @@ function render(){
  $('ph').textContent=t.phase+(t.alert?' · terminó':'');$('tg').textContent=t.running?'Pausar':'Iniciar';
  const m={};S.hist.forEach(([d,c])=>m[d]=c);
  if(S.today>0){const wd=(S.today+4)%7,last=S.today+(6-wd),first=last-52*7-6;let h='';
-  for(let d=first;d<=last;d++){const c=m[d]||0;const dt=new Date(d*864e5).toISOString().slice(0,10);
+  for(let d=first;d<=last;d++){const c=m[d]||0;const dt=S.valid?new Date(d*864e5).toISOString().slice(0,10):'day';
    h+=d>S.today?'<i style="visibility:hidden"></i>':`<i class="l${lv(c)}" title="${dt}: ${c}"></i>`}
   $('hm').innerHTML=h}
  $('sToday').textContent=S.stats.today;$('sStreak').textContent=S.stats.streak;$('sTotal').textContent=S.stats.total;
  if(!document.activeElement||!document.activeElement.closest('.set')){$('w').value=S.cfg.w;$('s').value=S.cfg.s;$('l').value=S.cfg.l;$('e').value=S.cfg.e;$('t').value=S.cfg.t}
 }
-function load(){return fetch('/api/state').then(r=>r.json()).then(j=>{S=j;render()})}
+function load(){return fetch('/api/state').then(r=>r.json()).then(j=>{S=j;render();
+ if(!synced){synced=1;post('/api/time',{t:Date.now(),tz:new Date().getTimezoneOffset()})}})}
 load();setInterval(load,2000);
 </script></body></html>)HTML";
 
@@ -93,12 +95,43 @@ static void out(const char* fmt, ...) {
   chunkLen += n;
 }
 
+// WiFi setup page, served while the device runs its own access point
+static const char SETUP_PAGE[] PROGMEM = R"HTML(<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pomodoro WiFi setup</title>
+<style>
+body{margin:0;background:#0d1117;color:#e6edf3;font:16px/1.4 system-ui,sans-serif}main{max-width:420px;margin:0 auto;padding:20px}
+h1{font-size:20px}label{display:block;color:#8b949e;font-size:14px;margin:14px 0 4px}p{color:#8b949e;font-size:14px}
+input,select,button{width:100%;box-sizing:border-box;font:inherit;color:#e6edf3;background:#21262d;border:1px solid #30363d;border-radius:6px;padding:10px}
+button{margin-top:18px;background:#238636;border-color:#2ea043;cursor:pointer}
+</style></head><body><main>
+<h1>&#8987; Pomodoro WiFi setup</h1>
+<p id="clk">Setting the date from this phone&hellip;</p>
+<form method="post" action="/api/wifi" onsubmit="stamp()">
+<label>Network</label><select id="n" onchange="if(this.value)$('s').value=this.value"><option value="">Scanning&hellip;</option></select>
+<input name="ssid" id="s" placeholder="Network name" maxlength="32" required style="margin-top:8px">
+<label>Password</label><input name="pass" type="password" maxlength="64" placeholder="Empty for open networks">
+<input type="hidden" name="t" id="t"><input type="hidden" name="tz" id="tz">
+<button>Save and connect</button></form>
+<p>No WiFi? You can close this page: the date is already set and tasks work offline. Hold A on the device to leave setup.</p>
+<script>
+const $=i=>document.getElementById(i);
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function stamp(){$('t').value=Date.now();$('tz').value=new Date().getTimezoneOffset()}
+stamp();fetch('/api/time',{method:'POST',body:new URLSearchParams({t:$('t').value,tz:$('tz').value})})
+ .then(()=>$('clk').textContent='Date and time set from this phone.');
+function scan(){fetch('/api/scan').then(r=>r.json()).then(l=>{if(!l.length){setTimeout(scan,1500);return}
+ $('n').innerHTML='<option value="">Choose a network&hellip;</option>'+l.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join('')})
+ .catch(()=>setTimeout(scan,1500))}
+scan();
+</script></main></body></html>)HTML";
+
 static void sendState() {
   int32_t today = clockx::today();
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server.send(200, "application/json", "");
   chunkLen = 0;
-  out("{\"today\":%ld,\"hist\":[", (long)(clockx::valid() ? today : 0));
+  out("{\"today\":%ld,\"valid\":%s,\"hist\":[", (long)today, clockx::valid() ? "true" : "false");
   bool first = true;
   store::forEachDay([&](int32_t d, uint16_t c) {
     out("%s[%ld,%u]", first ? "" : ",", (long)d, c);
@@ -126,7 +159,55 @@ void begin() {
   MDNS.begin(MDNS_NAME);
   MDNS.addService("http", "tcp", 80);
 
-  server.on("/", HTTP_GET, [] { server.send_P(200, "text/html; charset=utf-8", PAGE); });
+  server.on("/", HTTP_GET, [] {
+    server.send_P(200, "text/html; charset=utf-8", net::setupActive() ? SETUP_PAGE : PAGE);
+  });
+  server.on("/api/time", HTTP_POST, [] {
+    clockx::setFromBrowser(atoll(server.arg("t").c_str()), server.arg("tz").toInt());
+    ok();
+  });
+  server.on("/api/scan", HTTP_GET, [] {
+    int n = WiFi.scanComplete();
+    if (n == WIFI_SCAN_FAILED) WiFi.scanNetworks(true);
+    server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+    server.send(200, "application/json", "");
+    chunkLen = 0;
+    out("[");
+    int shown = 0;
+    for (int i = 0; i < n && shown < 20; i++) {
+      String s = WiFi.SSID(i);  // results come sorted by signal strength
+      if (!s.length()) continue;
+      bool dup = false;
+      for (int j = 0; j < i && !dup; j++) dup = WiFi.SSID(j) == s;
+      if (dup) continue;
+      out("%s\"", shown++ ? "," : "");
+      for (char ch : s) {
+        if (ch == '"' || ch == '\\') out("\\%c", ch);
+        else if ((uint8_t)ch >= 0x20) out("%c", ch);
+      }
+      out("\"");
+    }
+    out("]");
+    flush();
+    server.sendContent("");
+  });
+  server.on("/api/wifi", HTTP_POST, [] {
+    if (server.hasArg("t")) clockx::setFromBrowser(atoll(server.arg("t").c_str()), server.arg("tz").toInt());
+    String ssid = server.arg("ssid");
+    ssid.trim();
+    if (!ssid.length() || ssid.length() > 32 || server.arg("pass").length() > 64) {
+      server.send(400, "text/plain", "Invalid network name or password");
+      return;
+    }
+    server.send(200, "text/html; charset=utf-8",
+                "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'>"
+                "<body style='background:#0d1117;color:#e6edf3;font:16px system-ui;padding:20px'>"
+                "<h2>Saved</h2><p>The device is connecting to your network. You can close this page and "
+                "reconnect your phone to your usual WiFi. The web UI will be at http://pomodoro.local</p>");
+    net::saveNetwork(ssid.c_str(), server.arg("pass").c_str());
+    dirty = true;
+  });
+
   server.on("/api/state", HTTP_GET, sendState);
   server.on("/api/done", HTTP_POST, [] {
     int32_t today = clockx::today();
@@ -159,7 +240,14 @@ void begin() {
     else if (a == "skip") pomo::skip();
     ok();
   });
-  server.onNotFound([] { server.send(404, "text/plain", "404"); });
+  server.onNotFound([] {
+    if (net::setupActive()) {  // captive portal: send every OS check to the setup page
+      server.sendHeader("Location", "http://192.168.4.1/");
+      server.send(302, "text/plain", "");
+    } else {
+      server.send(404, "text/plain", "404");
+    }
+  });
   server.begin();
 }
 

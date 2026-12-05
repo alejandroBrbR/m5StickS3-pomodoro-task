@@ -83,6 +83,30 @@ uint32_t total() {
   return t;
 }
 
+void shiftOfflineDays(int32_t offset) {
+  // Temporary copy on the heap (3.2 KB is a lot for the loop task's stack)
+  DayRec* moved = (DayRec*)malloc(sizeof(history));
+  if (!moved) return;
+  int n = 0;
+  for (auto& r : history)
+    if (r.day > 0 && r.day < REAL_DAYS_FROM) {
+      if (r.count) moved[n++] = r;
+      r = {};
+    }
+  for (int i = 0; i < n; i++) {
+    int32_t day = moved[i].day + offset;
+    if (day <= 0) continue;
+    DayRec& r = slotFor(day);
+    if (r.day != day) {
+      r.day = day;
+      r.count = 0;
+    }
+    r.count = min<uint32_t>(0xFFFF, r.count + moved[i].count);
+  }
+  free(moved);
+  if (n) saveHistory();
+}
+
 int streak(int32_t today) {
   if (today <= 0) return 0;
   int32_t d = today;

@@ -6,6 +6,7 @@
 
 #include "clock.h"
 #include "menu.h"
+#include "net.h"
 #include "pomodoro.h"
 #include "storage.h"
 #include "theme.h"
@@ -252,7 +253,7 @@ void draw(M5Canvas& big) {
     }
     // surface: light edge and a dip in the center
     c.drawFastHLine(CX - hw[levelTop], levelTop, hw[levelTop] * 2 + 1, sandHi);
-    if (r < 0.98f && levelTop < NECK - 2) {
+    if (r < 0.98f && levelTop < NECK - 2 && flowMode != FLOW_UP) {  // dip where it drains
       c.drawPixel(CX, levelTop, glassIn);
       c.drawPixel(CX, levelTop + 1, sandHi);
     }
@@ -290,13 +291,11 @@ void draw(M5Canvas& big) {
 
   // Sand stream
   if (flowMode == FLOW_UP && targetB > 0.5f) {
-    // Adding time: grains rise from the pile, through the neck, into the top
+    // Adding time: grains rise from the pile through the empty bottom bulb
+    // and join the top sand at the neck (never drawn over the sand itself)
     int phase = (anim / 70) % 3;
-    for (int y = peak - 1; y >= levelTop; y--)
+    for (int y = peak - 1; y >= NECK; y--)
       if ((y + phase) % 3 != 0) c.drawPixel(CX, y, sandHi);
-    // little spray above the top surface
-    int hop = (anim / 70) % 4;
-    if (levelTop - 1 - hop / 2 > TOP) c.drawPixel(CX + (hop == 1) - (hop == 3), levelTop - 1 - hop / 2, sandHi);
   } else if (flowMode == FLOW_FAST && r > 0.001f) {
     // Shaking upright: a thicker, faster stream
     int phase = (anim / 35) % 3;
@@ -388,19 +387,13 @@ static void drawHeatmap(M5Canvas& c) {
     char page[12];
     snprintf(page, sizeof(page), "-%d sem", heatPage * WEEKS);
     c.drawString(page, W - 24, 5);
-  } else if (!clockx::valid()) c.drawString("sin hora", W - 24, 5);
+  } else if (!clockx::valid()) c.drawString("sin fecha", W - 24, 5);
   else if (WiFi.isConnected()) c.drawString(ipText(), W - 24, 5);
   drawBattery(c, W - 20, 4, 2, P.muted);
 
-  if (today <= 0) {
-    c.setTextDatum(middle_center);
-    c.setFont(&fonts::Font2);
-    c.setTextColor(P.text);
-    c.drawString("Necesito la fecha:", W / 2, 60);
-    c.drawString("conecta WiFi para NTP", W / 2, 78);
-    return;
-  }
-
+  // Without the real date the days still count, but weekdays and months
+  // would be made up, so their labels are hidden.
+  const bool dated = clockx::valid();
   int wdToday = clockx::weekday(today);
   int32_t lastSat = today + (6 - wdToday) - (int32_t)heatPage * WEEKS * 7;
 
@@ -408,7 +401,7 @@ static void drawHeatmap(M5Canvas& c) {
   c.setTextColor(P.muted);
   const char* dayLbl[7] = {"", "L", "", "M", "", "V", ""};
   for (int r = 0; r < 7; r++)
-    if (dayLbl[r][0]) c.drawString(dayLbl[r], 4, GRID_Y + r * STEP + CELL / 2);
+    if (dated && dayLbl[r][0]) c.drawString(dayLbl[r], 4, GRID_Y + r * STEP + CELL / 2);
 
   int prevMonth = -1;
   c.setTextDatum(top_left);
@@ -416,7 +409,7 @@ static void drawHeatmap(M5Canvas& c) {
     int32_t weekSun = lastSat - 6 - (WEEKS - 1 - col) * 7;
     int y0, m0, d0;
     clockx::civil(weekSun, y0, m0, d0);
-    if (m0 != prevMonth && d0 <= 7 && col < WEEKS - 1) {
+    if (dated && m0 != prevMonth && d0 <= 7 && col < WEEKS - 1) {
       c.setTextColor(P.muted);
       c.drawString(MONTHS[m0 - 1], LEFT + col * STEP, GRID_Y - 10);
     }
@@ -474,7 +467,7 @@ static void drawHeatmap(M5Canvas& c) {
 // ---------------------------------------------------------------- settings
 static void drawSettings(M5Canvas& c) {
   constexpr int W = 240, H = 135;
-  constexpr int ROW = 17, TOPY = 21;
+  constexpr int ROW = 15, TOPY = 20;
   const theme::Palette& P = theme::p();
 
   c.fillScreen(P.bg);
@@ -488,6 +481,25 @@ static void drawSettings(M5Canvas& c) {
   if (WiFi.isConnected()) c.drawString(ipText(), W - 24, 5);
   drawBattery(c, W - 20, 4, 2, P.muted);
   c.drawFastHLine(0, 18, W, P.line);
+
+  if (net::setupActive()) {
+    c.setTextDatum(top_left);
+    c.setFont(&fonts::Font2);
+    c.setTextColor(P.text);
+    c.drawString("1. On your phone, join WiFi:", 8, 26);
+    c.setTextColor(P.accent);
+    c.drawString(net::apName(), 20, 44);
+    c.setTextColor(P.text);
+    c.drawString("2. Pick your network on the", 8, 66);
+    c.drawString("page that opens, or visit:", 8, 82);
+    c.setTextColor(P.accent);
+    c.drawString("http://192.168.4.1", 20, 98);
+    c.setFont(&fonts::Font0);
+    c.setTextDatum(bottom_left);
+    c.setTextColor(P.muted);
+    c.drawString("Hold A: cancel", 4, H - 1);
+    return;
+  }
 
   c.setFont(&fonts::Font2);
   char buf[20];
