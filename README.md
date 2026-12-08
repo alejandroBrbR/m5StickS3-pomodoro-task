@@ -131,7 +131,7 @@ Changes are saved immediately. A timer change applies to the next phase (or righ
 |:---:|:---:|:---:|
 | ![Dark](docs/screenshots/focus.png) | ![Light](docs/screenshots/theme-light.png) | ![Eco](docs/screenshots/theme-eco.png) |
 
-**Energy saver** saves battery: dim low-contrast colors, a darker backlight, the screen dims after 15 s instead of 45 s, the sand stops animating (it redraws twice a second instead of 20 times) and the CPU runs at 80 MHz instead of 240 MHz.
+**Energy saver** saves battery: dim low-contrast colors, a darker backlight, the screen dims after 15 s instead of 45 s, the sand stops animating (it redraws twice a second instead of 20 times) and the CPU runs at 80 MHz instead of 160 MHz.
 
 ![Light heatmap](docs/screenshots/heatmap-light.png)
 
@@ -155,7 +155,9 @@ The device learns which way is up from your button presses, so the gestures star
 
 Sounds: a chirp when you complete a task and an alert when each phase ends; nothing else. The speaker amp is powered only while a sound plays, so it doesn't hiss while the timer runs.
 
-The screen dims after 45 s of inactivity. A press of **A** on a dimmed screen only wakes it up, but a click on **B** always logs the task, so you can complete one mid-pomodoro without looking.
+The screen dims after 45 s of inactivity. If the timer isn't running, it turns off a minute later and the CPU drops to 80 MHz; a button press, a flip gesture or a phase ending turns it back on. A press of **A** on a dimmed or off screen only wakes it up, but a click on **B** always logs the task, so you can complete one mid-pomodoro without looking.
+
+If the WiFi network isn't around (say, at the office with your home network configured), the device stops searching after 20 s and retries after 1, 5 and then every 15 minutes, instead of keeping the radio busy. Settings shows WiFi as *Not found* meanwhile. The setup portal closes itself after 10 minutes.
 
 ## Project layout
 - `src/pomodoro.*`: state machine (focus / short break / long break).

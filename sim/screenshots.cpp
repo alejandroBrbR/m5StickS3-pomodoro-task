@@ -27,6 +27,7 @@ namespace net {
 bool setupActive() { return g_setup; }
 const char* apName() { return "Pomodoro-B164"; }
 bool hasNetwork() { return true; }
+bool notFound() { return false; }
 }  // namespace net
 
 namespace clockx {

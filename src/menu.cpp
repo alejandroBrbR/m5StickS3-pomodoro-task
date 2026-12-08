@@ -49,7 +49,7 @@ const char* value(int item, char* buf, size_t len) {
   const auto& s = store::settings;
   switch (item) {
     case THEME: return theme::name((theme::Id)s.theme);
-    case WIFI: return !s.wifiOn ? "Off" : net::hasNetwork() ? "On" : "No network";
+    case WIFI: return !s.wifiOn ? "Off" : !net::hasNetwork() ? "No network" : net::notFound() ? "Not found" : "On";
     case WIFI_SETUP: return net::setupActive() ? "Running" : "Hold A";
     case WORK: snprintf(buf, len, "%u min", s.workMin); return buf;
     case SHORT_BREAK: snprintf(buf, len, "%u min", s.shortMin); return buf;

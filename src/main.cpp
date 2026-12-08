@@ -30,6 +30,15 @@ static ui::Screen screen = ui::TIMER;
 static uint32_t lastDraw = 0;
 static uint32_t lastInput = 0;
 static bool dimmed = false;
+static bool screenOff = false;
+static bool forceDraw = false;  // something changed: redraw now, not at the next frame
+
+// Power: after dimAfterMs (per theme) the backlight dims. If the timer isn't
+// running, a minute later the panel turns off and the CPU slows down; a
+// button press, a flip gesture or a phase end turns it back on.
+static constexpr uint32_t SCREEN_OFF_AFTER_MS = 60000;
+
+static uint32_t cpuMhz() { return screenOff || theme::p().lowCpu ? 80 : 160; }
 
 // M5GFX drives the StickS3 backlight with PWM at 256 Hz, which is audible:
 // at any brightness below 100% the backlight circuit hums. Moving the PWM
@@ -47,6 +56,12 @@ static void quietBacklight() {
 
 static void wake() {
   lastInput = millis();
+  if (screenOff) {
+    screenOff = false;
+    setCpuFrequencyMhz(cpuMhz());
+    M5.Display.wakeup();
+    forceDraw = true;
+  }
   if (dimmed) {
     M5.Display.setBrightness(theme::p().brightness);
     dimmed = false;
@@ -54,6 +69,7 @@ static void wake() {
 }
 
 static void handleButtons() {
+  if (M5.BtnA.isPressed() || M5.BtnB.isPressed() || M5.BtnA.wasReleased() || M5.BtnB.wasReleased()) forceDraw = true;
   // A button press means the user is looking at the screen right side up:
   // the IMU uses it to learn which way is "up" for the flip gesture.
   if ((M5.BtnA.wasPressed() || M5.BtnB.wasPressed()) && flip::pose() == flip::NORMAL) flip::learnUpright();
@@ -151,8 +167,8 @@ static void applySettings() {
   const auto& s = store::settings;
   if (s.theme != theme::current()) {
     theme::set((theme::Id)s.theme);
-    setCpuFrequencyMhz(theme::p().lowCpu ? 80 : 240);
-    M5.Display.setBrightness(dimmed ? theme::p().dimLevel : theme::p().brightness);
+    setCpuFrequencyMhz(cpuMhz());
+    if (!screenOff) M5.Display.setBrightness(dimmed ? theme::p().dimLevel : theme::p().brightness);
   }
 }
 
@@ -166,7 +182,7 @@ void setup() {
 
   store::begin();
   theme::set((theme::Id)store::settings.theme);
-  setCpuFrequencyMhz(theme::p().lowCpu ? 80 : 240);
+  setCpuFrequencyMhz(cpuMhz());
   quietBacklight();
   M5.Display.setBrightness(theme::p().brightness);
   clockx::begin();
@@ -193,19 +209,35 @@ void loop() {
   sound::loop();
 
   if (pomo::st.alert) wake();  // keep the screen on while the alert is active
-  if (!dimmed && millis() - lastInput > theme::p().dimAfterMs) {
-    M5.Display.setBrightness(theme::p().dimLevel);
+  const theme::Palette& P = theme::p();
+  uint32_t idleMs = millis() - lastInput;
+  if (!dimmed && idleMs > P.dimAfterMs) {
+    M5.Display.setBrightness(P.dimLevel);
     dimmed = true;
   }
+  bool busy = pomo::st.running || pomo::st.alert || flip::flow() != flip::NONE || net::setupActive();
+  if (dimmed && !screenOff && !busy && idleMs > P.dimAfterMs + SCREEN_OFF_AFTER_MS) {
+    M5.Display.setBrightness(0);
+    M5.Display.sleep();
+    screenOff = true;
+    setCpuFrequencyMhz(cpuMhz());
+  }
 
-  // The hourglass animates at ~20 fps (twice a second in the eco theme);
-  // the other screens change rarely.
-  bool fast = screen == ui::TIMER || ui::toastActive();
-  uint32_t interval = fast ? (theme::p().animate ? 50 : 500) : 250;
-  if (millis() - lastDraw >= interval || web::dirty) {
-    web::dirty = false;
-    lastDraw = millis();
-    ui::draw(screen, flip::pose() == flip::UPSIDE_DOWN);
+  // Redraw only as often as something on screen changes: the falling sand
+  // at ~20 fps while the timer runs (5 fps when dimmed, 2 fps in the eco
+  // theme), once a second otherwise (battery, paused timer, lists).
+  if (!screenOff) {
+    uint32_t interval = 1000;
+    if (screen == ui::TIMER && (pomo::st.running || pomo::st.alert || flip::flow() != flip::NONE))
+      interval = !P.animate ? 500 : dimmed ? 200 : 50;
+    if (ui::toastActive()) interval = min<uint32_t>(interval, 250);
+    uint32_t since = millis() - lastDraw;
+    if (since >= interval || ((forceDraw || web::dirty) && since >= 40)) {
+      web::dirty = false;
+      forceDraw = false;
+      lastDraw = millis();
+      ui::draw(screen, flip::pose() == flip::UPSIDE_DOWN);
+    }
   }
   delay(5);
 }

@@ -18,6 +18,17 @@ static char ssid[33], pass[65], ap[20];
 static DNSServer dns;
 static uint32_t switchAt = 0;  // pending switch from setup to the new network
 
+// Searching for a network that isn't there keeps the radio busy (and the
+// device warm) all the time, so give up after a while and retry later.
+static constexpr uint32_t CONNECT_TIMEOUT_MS = 20000;
+static constexpr uint32_t SETUP_TIMEOUT_MS = 10 * 60000;  // the portal's access point also drains the battery
+static uint32_t staSince = 0;  // connected or (re)trying since
+static uint32_t retryAt = 0;
+static uint32_t setupSince = 0;
+static uint8_t fails = 0;
+
+static uint32_t backoffMs(uint8_t n) { return n <= 1 ? 60000 : n == 2 ? 5 * 60000 : 15 * 60000; }
+
 void begin() {
   Preferences p;
   if (p.begin("wifi", false)) {  // read-write so a missing namespace is created, not logged as an error
@@ -39,6 +50,7 @@ bool setupActive() { return mode == SETUP; }
 const char* apName() { return ap; }
 bool hasNetwork() { return ssid[0] != 0; }
 bool connected() { return mode == STA && WiFi.status() == WL_CONNECTED; }
+bool notFound() { return mode == OFF && fails > 0; }
 
 static void stop() {
   if (mode == SETUP) {
@@ -58,6 +70,7 @@ static void startSta() {
   WiFi.begin(ssid, pass);
   mode = STA;
   ready = false;
+  staSince = millis();
 }
 
 static void startSetup() {
@@ -69,6 +82,7 @@ static void startSetup() {
   web::begin();
   mode = SETUP;
   switchAt = 0;
+  setupSince = millis();
   Serial.printf("WiFi setup: join \"%s\", open http://%s\n", ap, WiFi.softAPIP().toString().c_str());
 }
 
@@ -87,19 +101,38 @@ void saveNetwork(const char* s, const char* p) {
   prefs.end();
   store::settings.wifiOn = 1;
   store::saveSettings();
+  fails = 0;
+  retryAt = 0;
   switchAt = millis() + 1500;  // let the confirmation page reach the phone first
 }
 
 void loop(bool wifiOn) {
   if (mode == SETUP) {
     dns.processNextRequest();
-    if (switchAt && millis() >= switchAt) stop();
+    if ((switchAt && millis() >= switchAt) || millis() - setupSince > SETUP_TIMEOUT_MS) stop();
     return;
   }
   bool want = wifiOn && hasNetwork();
-  if (want && mode == OFF) startSta();
-  if (!want && mode == STA) stop();
-  if (mode == STA && !ready && WiFi.status() == WL_CONNECTED) {
+  if (!want) {
+    if (mode == STA) stop();
+    fails = 0;  // turning WiFi back on tries right away
+    retryAt = 0;
+    return;
+  }
+  if (mode == OFF && (int32_t)(millis() - retryAt) >= 0) startSta();
+  if (mode != STA) return;
+  if (WiFi.status() != WL_CONNECTED) {
+    if (millis() - staSince > CONNECT_TIMEOUT_MS) {
+      stop();
+      fails = min<uint8_t>(fails + 1, 3);
+      retryAt = millis() + backoffMs(fails);
+      Serial.printf("WiFi: \"%s\" not found, retrying in %lu s\n", ssid, (unsigned long)(backoffMs(fails) / 1000));
+    }
+    return;
+  }
+  staSince = millis();
+  fails = 0;
+  if (!ready) {
     ready = true;
     clockx::startNtp();
     web::begin();
