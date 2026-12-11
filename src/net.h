@@ -17,6 +17,7 @@ bool setupActive();
 const char* apName();          // setup network name
 bool hasNetwork();             // a network to connect to is known
 bool connected();
+bool notFound();               // gave up on the network for now; retries later
 void saveNetwork(const char* ssid, const char* pass);  // from the setup form
 
 }  // namespace net
