@@ -27,6 +27,13 @@ static uint32_t retryAt = 0;
 static uint32_t setupSince = 0;
 static uint8_t fails = 0;
 
+static constexpr uint32_t SYNC_EVERY_MS = 24UL * 3600 * 1000;
+static constexpr uint32_t NTP_TIMEOUT_MS = 30000;
+static constexpr uint32_t NTP_RETRY_MS = 3600UL * 1000;
+static uint32_t nextSyncAt = 0;  // time sync mode: when to connect next
+static uint32_t ntpSince = 0;
+static uint32_t syncsAtStart = 0;
+
 static uint32_t backoffMs(uint8_t n) { return n <= 1 ? 60000 : n == 2 ? 5 * 60000 : 15 * 60000; }
 
 void begin() {
@@ -53,6 +60,7 @@ bool connected() { return mode == STA && WiFi.status() == WL_CONNECTED; }
 bool notFound() { return mode == OFF && fails > 0; }
 
 static void stop() {
+  clockx::stopNtp();
   if (mode == SETUP) {
     dns.stop();
     WiFi.softAPdisconnect(true);
@@ -99,28 +107,34 @@ void saveNetwork(const char* s, const char* p) {
   prefs.putString("ssid", ssid);
   prefs.putString("pass", pass);
   prefs.end();
-  store::settings.wifiOn = 1;
+  if (store::settings.wifiOn == NET_OFF) store::settings.wifiOn = NET_SYNC;
   store::saveSettings();
   fails = 0;
   retryAt = 0;
+  nextSyncAt = millis();
   switchAt = millis() + 1500;  // let the confirmation page reach the phone first
 }
 
-void loop(bool wifiOn) {
+void loop(uint8_t wifiMode) {
   if (mode == SETUP) {
     dns.processNextRequest();
     if ((switchAt && millis() >= switchAt) || millis() - setupSince > SETUP_TIMEOUT_MS) stop();
     return;
   }
-  bool want = wifiOn && hasNetwork();
+  bool want = wifiMode != NET_OFF && hasNetwork();
   if (!want) {
     if (mode == STA) stop();
     fails = 0;  // turning WiFi back on tries right away
     retryAt = 0;
+    nextSyncAt = millis();
     return;
   }
-  if (mode == OFF && (int32_t)(millis() - retryAt) >= 0) startSta();
-  if (mode != STA) return;
+  const bool always = wifiMode == NET_ALWAYS;
+  if (mode == OFF) {
+    bool due = always || (int32_t)(millis() - nextSyncAt) >= 0;
+    if (due && (int32_t)(millis() - retryAt) >= 0) startSta();
+    return;
+  }
   if (WiFi.status() != WL_CONNECTED) {
     if (millis() - staSince > CONNECT_TIMEOUT_MS) {
       stop();
@@ -134,9 +148,24 @@ void loop(bool wifiOn) {
   fails = 0;
   if (!ready) {
     ready = true;
+    syncsAtStart = clockx::ntpSyncs();
+    ntpSince = millis();
     clockx::startNtp();
-    web::begin();
     Serial.printf("WiFi OK: http://%s  (http://%s.local)\n", WiFi.localIP().toString().c_str(), MDNS_NAME);
+  }
+  if (always) {
+    web::begin();
+    return;
+  }
+  // Time sync mode: turn the radio off as soon as NTP has set the clock
+  if (clockx::ntpSyncs() != syncsAtStart) {
+    stop();
+    nextSyncAt = millis() + SYNC_EVERY_MS;
+    Serial.println("WiFi: time synced, off until the next sync in 24 h");
+  } else if (millis() - ntpSince > NTP_TIMEOUT_MS) {
+    stop();
+    nextSyncAt = millis() + NTP_RETRY_MS;
+    Serial.println("WiFi: no answer from NTP, retrying in 1 h");
   }
 }
 

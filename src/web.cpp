@@ -203,7 +203,8 @@ void begin() {
                 "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'>"
                 "<body style='background:#0d1117;color:#e6edf3;font:16px system-ui;padding:20px'>"
                 "<h2>Saved</h2><p>The device is connecting to your network. You can close this page and "
-                "reconnect your phone to your usual WiFi. The web UI will be at http://pomodoro.local</p>");
+                "reconnect your phone to your usual WiFi. To save battery it only connects to set the time; "
+                "set WiFi to Always on in the device settings to use the web UI at http://pomodoro.local</p>");
     net::saveNetwork(ssid.c_str(), server.arg("pass").c_str());
     dirty = true;
   });

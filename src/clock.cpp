@@ -1,6 +1,7 @@
 #include "clock.h"
 
 #include <M5Unified.h>
+#include <esp_sntp.h>
 #include <sys/time.h>
 #include <time.h>
 
@@ -13,6 +14,12 @@ static bool rtcWritten = false;
 static bool wasValid = false;
 static int32_t offlineDay = 0;  // last day counted while the date was unknown
 static char tz[24] = TZ_INFO;
+static volatile uint32_t syncs = 0;
+
+static void onNtpSync(struct timeval*) {
+  syncs++;
+  rtcWritten = false;  // loop() copies the fresh time to the RTC
+}
 
 // POSIX TZ from the browser offset: JS gives minutes west of UTC, which is
 // the same sign POSIX uses ("LOC6" = UTC-6, "LOC-5:30" = UTC+5:30).
@@ -60,6 +67,7 @@ bool valid() {
 
 void begin() {
   applyTz();
+  sntp_set_time_sync_notification_cb(onNtpSync);
   if (M5.Rtc.isEnabled()) {
     // The RTC stores UTC. A real date (2024+) is used as is; anything else
     // means it was never set, so it keeps counting from 2000-01-01.
@@ -86,6 +94,12 @@ void startNtp() {
   rtcWritten = false;
   configTzTime(tz, "pool.ntp.org", "time.google.com");
 }
+
+void stopNtp() {
+  if (sntp_enabled()) sntp_stop();
+}
+
+uint32_t ntpSyncs() { return syncs; }
 
 void setFromBrowser(int64_t epochMs, int tzMin) {
   if (epochMs < 1700000000000LL) return;
