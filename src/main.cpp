@@ -177,6 +177,20 @@ static void logBattery() {
                 max(0, (int)M5.Power.getVBUSVoltage()) / 1000.0f);
 }
 
+// The StickS3 charger only charges while CHG_EN is set in the power chip.
+// M5Unified never sets it on this board and the chip keeps the bit across
+// resets, so make sure it's on.
+static void enableCharging() {
+  if (M5.getBoard() != m5::board_t::board_M5StickS3) return;
+  bool on = false;
+  bool read = M5.Power.M5pm1.getBatteryCharge(&on);
+  if (read && !on) M5.Power.setBatteryCharge(true);
+  bool now = false;
+  M5.Power.M5pm1.getBatteryCharge(&now);
+  Serial.printf("[bat] charging %s%s\n", now ? "enabled" : "DISABLED",
+                !read ? " (could not read)" : on ? "" : " (was off, turned on)");
+}
+
 // Applies settings that need hardware changes, whether they came from the
 // settings screen or the web UI. WiFi follows its setting in net::loop().
 static void applySettings() {
@@ -200,6 +214,7 @@ void setup() {
   theme::set((theme::Id)store::settings.theme);
   setCpuFrequencyMhz(cpuMhz());
   quietBacklight();
+  enableCharging();
   M5.Display.setBrightness(theme::p().brightness);
   clockx::begin();
   pomo::begin();
