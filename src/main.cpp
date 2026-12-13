@@ -161,6 +161,21 @@ static void handleFlip() {
   }
 }
 
+// Battery on the serial monitor: every minute, and right away when the
+// charger is plugged in or out. The power chip is read every 5 s.
+static void logBattery() {
+  static uint32_t lastRead = 0, lastLog = 0;
+  static int lastCharging = -1;
+  if (lastRead && millis() - lastRead < 5000) return;
+  lastRead = millis();
+  int charging = M5.Power.isCharging() == m5::Power_Class::is_charging ? 1 : 0;
+  if (charging == lastCharging && millis() - lastLog < 60000) return;
+  lastLog = millis();
+  lastCharging = charging;
+  Serial.printf("[bat] %d%%  %.2f V  %s\n", (int)M5.Power.getBatteryLevel(), M5.Power.getBatteryVoltage() / 1000.0f,
+                charging ? "charging" : "on battery");
+}
+
 // Applies settings that need hardware changes, whether they came from the
 // settings screen or the web UI. WiFi follows its setting in net::loop().
 static void applySettings() {
@@ -207,6 +222,7 @@ void loop() {
   pomo::loop();
   clockx::loop();
   sound::loop();
+  logBattery();
 
   if (pomo::st.alert) wake();  // keep the screen on while the alert is active
   const theme::Palette& P = theme::p();
