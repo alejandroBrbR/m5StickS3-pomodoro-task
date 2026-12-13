@@ -8,6 +8,8 @@ namespace clockx {
 // offline. When the real date arrives those days are moved to real dates.
 void begin();          // loads time from the RTC (if present) and sets the time zone
 void startNtp();       // call once WiFi is up
+void stopNtp();        // call before WiFi goes down
+uint32_t ntpSyncs();   // how many times NTP has set the clock
 void loop();           // writes NTP time to the RTC once synced
 bool valid();          // do we know the real date?
 int32_t today();       // days since 1970 in local time (an offline day count if !valid)

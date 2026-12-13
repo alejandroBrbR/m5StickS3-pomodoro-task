@@ -21,7 +21,7 @@ void change() {
   auto& s = store::settings;
   switch (sel) {
     case THEME: s.theme = (s.theme + 1) % theme::COUNT; break;
-    case WIFI: s.wifiOn = !s.wifiOn; break;
+    case WIFI: s.wifiOn = (s.wifiOn + 1) % 3; break;  // off -> time sync -> always on
     case WORK: s.workMin = cycle(s.workMin, 5, 90, 5); break;
     case SHORT_BREAK: s.shortMin = cycle(s.shortMin, 1, 30, 1); break;
     case LONG_BREAK: s.longMin = cycle(s.longMin, 5, 60, 5); break;
@@ -49,7 +49,11 @@ const char* value(int item, char* buf, size_t len) {
   const auto& s = store::settings;
   switch (item) {
     case THEME: return theme::name((theme::Id)s.theme);
-    case WIFI: return !s.wifiOn ? "Off" : !net::hasNetwork() ? "No network" : net::notFound() ? "Not found" : "On";
+    case WIFI:
+      if (s.wifiOn == NET_OFF) return "Off";
+      if (!net::hasNetwork()) return "No network";
+      if (net::notFound()) return "Not found";
+      return s.wifiOn == NET_ALWAYS ? "Always on" : "Time sync";
     case WIFI_SETUP: return net::setupActive() ? "Running" : "Hold A";
     case WORK: snprintf(buf, len, "%u min", s.workMin); return buf;
     case SHORT_BREAK: snprintf(buf, len, "%u min", s.shortMin); return buf;

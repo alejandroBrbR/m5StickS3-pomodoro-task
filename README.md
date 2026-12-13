@@ -4,7 +4,7 @@ Firmware for the M5StickS3 featuring:
 - **Pomodoro timer** drawn as a **pixel-art hourglass**: rendered at 45x80 and scaled up 3x. Orange = focus, blue = break.
 - **GitHub-style heatmap** of **tasks completed per day** (24 weeks on the device, 53 on the web), plus today, streak and total.
 - **Battery indicator** in the top-right corner: 5 segments, green / orange / red by level, filling up in a loop while charging.
-- **Web UI** at `http://pomodoro.local` to control the timer, add or undo tasks, view the heatmap and change the durations.
+- **Web UI** at `http://pomodoro.local` to control the timer, add or undo tasks, view the heatmap and change the durations (with WiFi set to *Always on*).
 - **Works without WiFi**: tasks and the heatmap work from the first boot. WiFi is set up from your phone, with no rebuild needed (see [WiFi and date](#wifi-and-date)).
 
 ## Install a release
@@ -102,7 +102,7 @@ Hold the side button to cycle screens: hourglass → heatmap → **settings**. O
 | Setting | Values |
 |---|---|
 | Theme | Dark, Light, Energy saver |
-| WiFi | On / Off (off disables NTP and the web UI). "No network" until one is set up |
+| WiFi | **Time sync** (default): connects only to set the clock, then turns off. **Always on**: stays connected for the web UI. **Off**. Shows "No network" until one is set up |
 | WiFi setup | Hold A to start the setup portal, hold again to cancel |
 | Focus | 5–90 min, steps of 5 |
 | Short break | 1–30 min |
@@ -156,6 +156,8 @@ The device learns which way is up from your button presses, so the gestures star
 Sounds: a chirp when you complete a task and an alert when each phase ends; nothing else. The speaker amp is powered only while a sound plays, so it doesn't hiss while the timer runs.
 
 The screen dims after 45 s of inactivity. If the timer isn't running, it turns off a minute later and the CPU drops to 80 MHz; a button press, a flip gesture or a phase ending turns it back on. A press of **A** on a dimmed or off screen only wakes it up, but a click on **B** always logs the task, so you can complete one mid-pomodoro without looking.
+
+By default WiFi is only used to keep the clock right: the device connects at boot and once every 24 h, syncs the time from NTP, and turns the radio off again (usually within a few seconds). The RTC keeps the time in between. Set WiFi to *Always on* to use the web UI, at the cost of battery.
 
 If the WiFi network isn't around (say, at the office with your home network configured), the device stops searching after 20 s and retries after 1, 5 and then every 15 minutes, instead of keeping the radio busy. Settings shows WiFi as *Not found* meanwhile. The setup portal closes itself after 10 minutes.
 

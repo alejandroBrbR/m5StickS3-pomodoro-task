@@ -9,6 +9,8 @@ struct DayRec {
   uint16_t _pad;
 };
 
+enum WifiMode : uint8_t { NET_OFF = 0, NET_SYNC = 1, NET_ALWAYS = 2 };
+
 struct Settings {
   uint8_t workMin;
   uint8_t shortMin;
@@ -17,7 +19,7 @@ struct Settings {
   int32_t lastKnownDay;  // last day with valid time (fallback when there's no clock)
   // Fields below were added later; older saves just lack them (see begin()).
   uint8_t theme;   // theme::Id
-  uint8_t wifiOn;  // 1 = connect to WiFi
+  uint8_t wifiOn;  // WifiMode: 0 off, 1 only to sync the time, 2 always connected
   uint16_t _pad;
   int16_t tzMin;  // UTC offset from the browser, JS style (minutes west of UTC)
   uint8_t tzSet;  // 1 = use tzMin instead of TZ_INFO

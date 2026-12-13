@@ -20,7 +20,7 @@ static void defaultSettings() {
   settings.longEvery = DEFAULT_LONG_EVERY;
   settings.lastKnownDay = 0;
   settings.theme = 0;
-  settings.wifiOn = 1;
+  settings.wifiOn = NET_SYNC;
 }
 
 static void saveHistory() { prefs.putBytes("hist", history, sizeof(history)); }
@@ -45,6 +45,7 @@ void begin() {
   size_t n = prefs.getBytesLength("cfg");
   if (n > 0 && n <= sizeof(settings)) prefs.getBytes("cfg", &settings, n);
   if (settings.theme > 2) settings.theme = 0;
+  if (settings.wifiOn > NET_ALWAYS) settings.wifiOn = NET_SYNC;
   if (prefs.getBytesLength("hist") == sizeof(history)) prefs.getBytes("hist", history, sizeof(history));
 }
 
