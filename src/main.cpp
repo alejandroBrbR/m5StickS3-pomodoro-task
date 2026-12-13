@@ -172,8 +172,9 @@ static void logBattery() {
   if (charging == lastCharging && millis() - lastLog < 60000) return;
   lastLog = millis();
   lastCharging = charging;
-  Serial.printf("[bat] %d%%  %.2f V  %s\n", (int)M5.Power.getBatteryLevel(), M5.Power.getBatteryVoltage() / 1000.0f,
-                charging ? "charging" : "on battery");
+  Serial.printf("[bat] %d%%  %.2f V  %s  (USB %.2f V)\n", (int)M5.Power.getBatteryLevel(),
+                M5.Power.getBatteryVoltage() / 1000.0f, charging ? "charging" : "on battery",
+                max(0, (int)M5.Power.getVBUSVoltage()) / 1000.0f);
 }
 
 // Applies settings that need hardware changes, whether they came from the
