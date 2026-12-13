@@ -1,6 +1,7 @@
 #include "web.h"
 
 #include <ESPmDNS.h>
+#include <M5Unified.h>
 #include <stdarg.h>
 #include <WebServer.h>
 #include <WiFi.h>
@@ -36,7 +37,7 @@ button{cursor:pointer}button:hover{border-color:var(--mut)}button.pri{background
 .stats{display:flex;gap:24px;margin-top:10px;color:var(--mut)}.stats b{color:var(--g);font-size:18px;display:block}
 .set{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}.set label{color:var(--mut);font-size:13px}.set input,.set select{width:100%}
 </style></head><body><main>
-<h1>&#8987; Pomodoro &middot; M5StickS3</h1>
+<h1>&#8987; Pomodoro &middot; M5StickS3<span id="bat" style="float:right;font-size:14px;font-weight:400;color:var(--mut)"></span></h1>
 <section><div class="row"><div><div id="ph" style="color:var(--acc);font-weight:600"></div><div class="big" id="tm">--:--</div></div>
 <button onclick="act('toggle')" id="tg">Iniciar</button><button onclick="act('reset')">Reiniciar</button><button onclick="act('skip')">Saltar fase</button><button class="pri" onclick="post('/api/done',{a:'add'})">&#10003; Tarea completada</button></div></section>
 <section><h2>Tareas completadas</h2><div class="row" style="margin-bottom:12px"><button onclick="post('/api/done',{a:'undo'})">Deshacer &uacute;ltima</button></div>
@@ -64,6 +65,7 @@ function render(){
   for(let d=first;d<=last;d++){const c=m[d]||0;const dt=S.valid?new Date(d*864e5).toISOString().slice(0,10):'day';
    h+=d>S.today?'<i style="visibility:hidden"></i>':`<i class="l${lv(c)}" title="${dt}: ${c}"></i>`}
   $('hm').innerHTML=h}
+ const b=S.bat;$('bat').textContent='Bater\u00eda '+b.pct+'% \u00b7 '+(b.mv/1000).toFixed(2)+' V'+(b.chg?' \u00b7 cargando':'');
  $('sToday').textContent=S.stats.today;$('sStreak').textContent=S.stats.streak;$('sTotal').textContent=S.stats.total;
  if(!document.activeElement||!document.activeElement.closest('.set')){$('w').value=S.cfg.w;$('s').value=S.cfg.s;$('l').value=S.cfg.l;$('e').value=S.cfg.e;$('t').value=S.cfg.t}
 }
@@ -142,8 +144,10 @@ static void sendState() {
   const auto& s = store::settings;
   out(",\"cfg\":{\"w\":%u,\"s\":%u,\"l\":%u,\"e\":%u,\"t\":%u}", s.workMin, s.shortMin, s.longMin, s.longEvery,
       s.theme);
-  out(",\"timer\":{\"phase\":\"%s\",\"running\":%s,\"alert\":%s,\"rem\":%lu}}", pomo::phaseName(),
+  out(",\"timer\":{\"phase\":\"%s\",\"running\":%s,\"alert\":%s,\"rem\":%lu}", pomo::phaseName(),
       pomo::st.running ? "true" : "false", pomo::st.alert ? "true" : "false", (unsigned long)pomo::st.remainingMs);
+  out(",\"bat\":{\"pct\":%d,\"mv\":%d,\"chg\":%s}}", (int)M5.Power.getBatteryLevel(), (int)M5.Power.getBatteryVoltage(),
+      M5.Power.isCharging() == m5::Power_Class::is_charging ? "true" : "false");
   flush();
   server.sendContent("");  // end of chunked response
 }

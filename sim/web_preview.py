@@ -37,6 +37,7 @@ def state():
         "stats": {"today": hist.get(TODAY, 0), "streak": streak(), "total": sum(hist.values())},
         "cfg": {"w": 25, "s": 5, "l": 15, "e": 4, "t": 0},
         "timer": {"phase": "FOCO", "running": True, "alert": False, "rem": 924000},
+        "bat": {"pct": 72, "mv": 3950, "chg": False},
     }
 
 
