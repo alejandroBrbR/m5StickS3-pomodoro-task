@@ -85,6 +85,7 @@ pio device monitor       # serial monitor
 ### Troubleshooting
 - **Device not detected / upload fails**: hold the side button while plugging in USB to enter download mode, then run `make upload` again.
 - **"sin fecha" on the heatmap**: the device doesn't know the date yet. Tasks still count; run WiFi setup (or open the web UI) once to set it.
+- **Battery status**: the serial monitor (`make monitor`) prints `[bat] 72%  3.95 V  on battery` every minute and whenever the charger is plugged in or out. The web UI shows it in the header.
 - **Charge-only cable**: if `make devices` shows nothing, try another USB-C cable.
 
 ## Buttons
